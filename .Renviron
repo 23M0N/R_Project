@@ -1,0 +1,10 @@
+# =============================================================================
+# Configuration de la base de données MySQL
+# Ce fichier n'est PAS versionné (voir .gitignore).
+# =============================================================================
+
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=projet_r_etude
+DB_USER=root
+DB_PASSWORD=
