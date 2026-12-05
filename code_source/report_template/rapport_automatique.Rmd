@@ -1,0 +1,237 @@
+---
+title: "Impact des heures d'étude sur les résultats des étudiants"
+subtitle: "Rapport automatique — Groupe 13 (CI1)"
+author: "Groupe 13"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    theme: flatly
+    df_print: paged
+  pdf_document:
+    toc: true
+    toc_depth: 3
+params:
+  data: NULL
+  log_exclusions: NULL
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE
+)
+
+donnees <- params$data
+exclusions <- params$log_exclusions
+
+if (is.null(donnees) || !is.data.frame(donnees)) {
+  donnees <- data.frame()
+}
+
+if (is.null(exclusions) || !is.data.frame(exclusions)) {
+  exclusions <- data.frame()
+}
+
+donnees_completes <- nrow(donnees) > 0 &&
+  all(c("heures_etude", "note_moyenne") %in% names(donnees))
+```
+
+# 1. Contexte et problématique
+
+Ce rapport synthétise les résultats du projet **« L'impact des heures d'étude sur
+les résultats des étudiants — Groupe 13 »**. L'objectif est d'évaluer si le temps
+consacré au travail personnel et l'assiduité aux cours sont associés à la note
+moyenne et à la réussite des étudiants.
+
+La problématique retenue est la suivante : **dans quelle mesure les heures
+d'étude hebdomadaires et le taux de présence expliquent-ils les résultats
+académiques des étudiants ?** L'analyse mobilise les données collectées dans la
+base MySQL et dans le fichier CSV de suivi académique, après fusion sur
+`id_etudiant` et nettoyage des observations.
+
+# 2. Bilan de la préparation et qualité des données
+
+- **Observations exploitables après nettoyage :** `r nrow(donnees)`
+- **Lignes documentées dans le journal des exclusions :** `r nrow(exclusions)`
+
+```{r synthese-exclusions}
+if (nrow(exclusions) == 0) {
+  cat("Aucune exclusion n'a été documentée dans le journal fourni.")
+} else if ("motif" %in% names(exclusions)) {
+  synthese <- sort(table(exclusions$motif), decreasing = TRUE)
+  synthese <- data.frame(
+    Motif = names(synthese),
+    Nombre = as.integer(synthese),
+    stringsAsFactors = FALSE
+  )
+  knitr::kable(
+    synthese,
+    caption = "Synthèse des motifs d'exclusion"
+  )
+} else {
+  knitr::kable(
+    utils::head(exclusions, 20),
+    caption = "Extrait du journal des exclusions"
+  )
+}
+```
+
+Le jeu de données nettoyé conserve les variables `id_etudiant`, `filiere`,
+`genre`, `boursier`, `heures_etude`, `taux_presence`, `note_moyenne` et
+`resultat`, auxquelles s'ajoutent les variables dérivées produites par le module
+de préparation (`niveau_etude_hebdo`, `assiduite`).
+
+# 3. Principaux indicateurs descriptifs
+
+```{r indicateurs-descriptifs}
+if (nrow(donnees) == 0) {
+  cat("Aucune observation exploitable : les indicateurs ne peuvent pas être calculés.")
+} else {
+  variables_numeriques <- intersect(
+    c("heures_etude", "taux_presence", "note_moyenne"),
+    names(donnees)
+  )
+
+  if (length(variables_numeriques) == 0) {
+    cat("Aucune variable numérique attendue n'est présente dans les données.")
+  } else {
+    lignes <- lapply(variables_numeriques, function(variable) {
+      valeurs <- suppressWarnings(as.numeric(donnees[[variable]]))
+      data.frame(
+        Indicateur = variable,
+        Moyenne = round(mean(valeurs, na.rm = TRUE), 2),
+        Ecart_type = round(stats::sd(valeurs, na.rm = TRUE), 2),
+        Minimum = suppressWarnings(min(valeurs, na.rm = TRUE)),
+        Maximum = suppressWarnings(max(valeurs, na.rm = TRUE)),
+        stringsAsFactors = FALSE
+      )
+    })
+    resume <- do.call(rbind, lignes)
+    knitr::kable(
+      resume,
+      caption = "Indicateurs descriptifs des principales variables numériques"
+    )
+  }
+
+  if ("resultat" %in% names(donnees)) {
+    taux_reussite <- mean(donnees$resultat == "Admis", na.rm = TRUE) * 100
+    cat(
+      "\n\n**Taux de réussite observé :** ",
+      format(round(taux_reussite, 1), decimal.mark = ","),
+      " %.",
+      sep = ""
+    )
+  }
+}
+```
+
+## 3.1 Distribution des heures d'étude
+
+```{r graphique-distribution, fig.cap="Distribution des heures d'étude hebdomadaires", out.width="100%"}
+if (donnees_completes) {
+  graphique <- ggplot2::ggplot(
+    donnees,
+    ggplot2::aes(x = heures_etude)
+  ) +
+    ggplot2::geom_histogram(bins = 30, fill = "#2c7fb8", color = "white") +
+    ggplot2::labs(
+      x = "Heures d'étude par semaine",
+      y = "Nombre d'étudiants"
+    ) +
+    ggplot2::theme_minimal(base_size = 12)
+  print(graphique)
+} else {
+  cat("Graphique indisponible : les données nécessaires ne sont pas fournies.")
+}
+```
+
+## 3.2 Notes selon le niveau d'étude hebdomadaire
+
+```{r graphique-boxplot, fig.cap="Notes moyennes selon le niveau d'étude hebdomadaire", out.width="100%"}
+if (donnees_completes) {
+  if ("niveau_etude_hebdo" %in% names(donnees)) {
+    donnees$groupe_etude <- as.character(donnees$niveau_etude_hebdo)
+    libelle_x <- "Niveau d'étude hebdomadaire"
+  } else if ("resultat" %in% names(donnees)) {
+    donnees$groupe_etude <- as.character(donnees$resultat)
+    libelle_x <- "Résultat"
+  } else {
+    donnees$groupe_etude <- "Ensemble"
+    libelle_x <- "Population"
+  }
+
+  graphique <- ggplot2::ggplot(
+    donnees,
+    ggplot2::aes(x = groupe_etude, y = note_moyenne, fill = groupe_etude)
+  ) +
+    ggplot2::geom_boxplot(show.legend = FALSE) +
+    ggplot2::labs(
+      x = libelle_x,
+      y = "Note moyenne (/20)"
+    ) +
+    ggplot2::theme_minimal(base_size = 12)
+  print(graphique)
+} else {
+  cat("Graphique indisponible : les données nécessaires ne sont pas fournies.")
+}
+```
+
+## 3.3 Relation entre heures d'étude et note moyenne
+
+```{r graphique-scatter, fig.cap="Nuage de points et tendance linéaire entre heures d'étude et note moyenne", out.width="100%"}
+if (donnees_completes) {
+  graphique <- ggplot2::ggplot(
+    donnees,
+    ggplot2::aes(x = heures_etude, y = note_moyenne)
+  ) +
+    ggplot2::geom_point(alpha = 0.65, color = "#2c7fb8", size = 2) +
+    ggplot2::geom_smooth(method = "lm", se = TRUE, color = "#c0392b") +
+    ggplot2::labs(
+      x = "Heures d'étude par semaine",
+      y = "Note moyenne (/20)"
+    ) +
+    ggplot2::theme_minimal(base_size = 12)
+  print(graphique)
+} else {
+  cat("Graphique indisponible : les données nécessaires ne sont pas fournies.")
+}
+```
+
+# 4. Synthèse des analyses inférentielles et limites méthodologiques
+
+Les analyses inférentielles sont produites dans l'onglet 4 de l'application par
+le module `R/04_inference.R`. Elles comparent notamment les étudiants admis et
+ajournés, examinent la relation entre heures d'étude et note moyenne, et
+fournissent une statistique de test, une p-value, un intervalle de confiance à
+95 % et une décision au seuil choisi. Les résultats détaillés doivent être
+consultés dans l'application, le rapport automatique ne conservant que la
+synthèse descriptive.
+
+## Limites méthodologiques
+
+- **Corrélation n'implique pas causalité.** Une association entre heures d'étude
+  et note moyenne ne permet pas de conclure que l'augmentation du temps d'étude
+  provoque mécaniquement une meilleure note.
+- **Biais déclaratif.** Les heures d'étude et le taux de présence peuvent être
+  auto-déclarés et donc entachés d'erreurs de mesure ou de désirabilité sociale.
+- **Variables omises.** La filière, le niveau initial, la motivation, les
+  conditions de vie ou la qualité de l'enseignement ne sont pas toutes
+  contrôlées dans l'analyse.
+- **Taille et représentativité de l'échantillon.** Les conclusions restent
+  limitées au périmètre des étudiants présents simultanément dans MySQL et dans
+  le fichier CSV.
+- **Qualité des données.** Les valeurs manquantes, aberrantes ou hors contrat
+  ont été exclues ; le journal des exclusions documente ces retraits.
+
+# 5. Contributions individuelles
+
+| Membre | Rôle | Fichiers produits | Contribution détaillée |
+|---|---|---|---|
+| Membre 1 — Nom à compléter | Collecte et fusion des données | `R/01_collecte_fusion.R`, `database/` | Connexion MySQL, import du CSV, contrôle de la clé `id_etudiant`, inner_join et documentation des pertes de correspondance. |
+| Membre 2 — Nom à compléter | Préparation et qualité des données | `R/02_preparation.R` | Typage des variables, gestion des doublons et valeurs manquantes, règles de nettoyage, variables dérivées, audit et journal des exclusions. |
+| Membre 3 — Nom à compléter | Exploration descriptive | `R/03_descriptif.R`, `ui.R` (Onglet 3) | Indicateurs descriptifs, filtres d'exploration, distribution des heures, boxplots et nuage de points avec régression. |
+| Membre 4 — Nom à compléter | Inférence statistique | `R/04_inference.R` | Choix et exécution des tests, vérification des conditions, p-values, intervalles de confiance, décisions et interprétations. |
+| Membre 5 — Nom à compléter | Restitution et exports | `R/05_export_rapport.R`, `server.R`, `README.md`, `report_template/` | Orchestration Shiny, exports CSV et PNG, template R Markdown, génération du rapport HTML/PDF et documentation du projet. |

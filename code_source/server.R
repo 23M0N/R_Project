@@ -710,6 +710,72 @@ server <- function(input, output, session) {
   })
 
   # ===========================================================================
-  # TODO Commit 6 : Onglet 5
+  # ONGLET 5 - RESTITUTION & EXPORTS
   # ===========================================================================
+  output$dl_donnees_clean_csv <- shiny::downloadHandler(
+    filename = function() {
+      paste0("donnees_nettoyees_", format(Sys.Date(), "%Y%m%d"), ".csv")
+    },
+    content = function(file) {
+      shiny::req(donnees$clean)
+      tryCatch(
+        exporter_csv_propre(donnees$clean, file),
+        error = function(e) {
+          shiny::showNotification(
+            paste("Erreur lors de l'export CSV :", conditionMessage(e)),
+            type = "error", duration = 10, session = session
+          )
+          stop(conditionMessage(e), call. = FALSE)
+        }
+      )
+    }
+  )
+
+  output$dl_graphique_png <- shiny::downloadHandler(
+    filename = function() {
+      paste0("groupe13_graphique_", format(Sys.Date(), "%Y%m%d"), ".png")
+    },
+    content = function(file) {
+      shiny::req(donnees$clean)
+      tryCatch(
+        exporter_graphique_png(
+          data_filtree(),
+          input$choix_graph_export,
+          file
+        ),
+        error = function(e) {
+          shiny::showNotification(
+            paste("Erreur lors de l'export du graphique :", conditionMessage(e)),
+            type = "error", duration = 10, session = session
+          )
+          stop(conditionMessage(e), call. = FALSE)
+        }
+      )
+    }
+  )
+
+  output$dl_rapport_final <- shiny::downloadHandler(
+    filename = function() {
+      extension <- if (identical(tolower(input$format_rapport), "pdf")) "pdf" else "html"
+      paste0("rapport_groupe13_", format(Sys.Date(), "%Y%m%d"), ".", extension)
+    },
+    content = function(file) {
+      shiny::req(donnees$clean)
+      tryCatch(
+        compiler_rapport_synthetique(
+          donnees$clean,
+          donnees$log_exclusions,
+          input$format_rapport,
+          file
+        ),
+        error = function(e) {
+          shiny::showNotification(
+            paste("Erreur lors de la génération du rapport :", conditionMessage(e)),
+            type = "error", duration = 10, session = session
+          )
+          stop(conditionMessage(e), call. = FALSE)
+        }
+      )
+    }
+  )
 }
