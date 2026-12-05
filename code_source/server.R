@@ -579,8 +579,136 @@ server <- function(input, output, session) {
   output$plot_scatter_regression <- plotly::renderPlotly(graphique_descriptif("scatter"))
 
   # ===========================================================================
-  # TODO Commit 5 : Onglet 4
+  # ONGLET 4 - INFÉRENCE STATISTIQUE
   # ===========================================================================
+  formater_champ <- function(x) {
+    if (is.null(x) || length(x) == 0) return("—")
+    if (length(x) == 1) return(srv_format_valeur(x))
+    paste(vapply(x, srv_format_valeur, character(1)), collapse = " ; ")
+  }
+
+  formater_p <- function(x) {
+    if (is.null(x) || length(x) == 0) return("—")
+    valeur <- suppressWarnings(as.numeric(x[[1]]))
+    if (is.na(valeur)) return(srv_format_valeur(x))
+    if (valeur < 0.001) return("< 0,001")
+    formatC(valeur, format = "f", digits = 4, decimal.mark = ",")
+  }
+
+  res_inference <- shiny::eventReactive(
+    input$btn_lancer_inference,
+    {
+      shiny::req(donnees$clean)
+
+      if (!exists("executer_inference", mode = "function")) {
+        shiny::showNotification(
+          "Module R/04_inference.R en attente de livraison",
+          type = "warning", duration = 8, session = session
+        )
+        return(NULL)
+      }
+
+      tryCatch(
+        executer_inference(
+          data = donnees$clean,
+          analyse = input$choix_analyse_inf,
+          alpha = input$seuil_alpha,
+          var_khi2 = input$var_khi2
+        ),
+        error = function(e) {
+          shiny::showNotification(
+            paste("Erreur d'inférence :", conditionMessage(e)),
+            type = "error", duration = 10, session = session
+          )
+          NULL
+        }
+      )
+    },
+    ignoreNULL = FALSE
+  )
+
+  output$carte_protocole_test <- shiny::renderUI({
+    res <- res_inference()
+    if (is.null(res)) {
+      return(srv_carte_info(
+        "Protocole du test",
+        "Lancez l'analyse pour afficher la question, les hypothèses et la méthode.",
+        "flask-vial"
+      ))
+    }
+
+    bslib::card(
+      bslib::card_header(shiny::icon("flask-vial"), "Protocole du test"),
+      bslib::card_body(
+        shiny::p(shiny::strong("Question : "), formater_champ(res$question)),
+        shiny::p(shiny::strong("H0 : "), formater_champ(res$h0)),
+        shiny::p(shiny::strong("H1 : "), formater_champ(res$h1)),
+        shiny::p(class = "mb-0", shiny::strong("Méthode : "), formater_champ(res$methode))
+      )
+    )
+  })
+
+  output$carte_conditions_test <- shiny::renderUI({
+    res <- res_inference()
+    if (is.null(res)) {
+      return(srv_carte_info(
+        "Conditions d'application",
+        "Les conditions seront vérifiées par R/04_inference.R après lancement du test.",
+        "circle-check"
+      ))
+    }
+
+    bslib::card(
+      class = if (isFALSE(res$conditions_ok)) "alerte-condition" else NULL,
+      bslib::card_header(shiny::icon("circle-check"), "Conditions d'application"),
+      bslib::card_body(
+        shiny::p(class = "mb-0", formater_champ(res$detail_conditions))
+      )
+    )
+  })
+
+  output$carte_decision_test <- shiny::renderUI({
+    res <- res_inference()
+    if (is.null(res)) {
+      return(srv_carte_info(
+        "Décision statistique",
+        "Lancez l'analyse pour afficher la statistique, la p-value et la décision.",
+        "gavel"
+      ))
+    }
+
+    bslib::card(
+      class = if (isTRUE(res$rejet_h0)) "decision-rejet" else "decision-non-rejet",
+      bslib::card_header(shiny::icon("gavel"), "Décision statistique"),
+      bslib::card_body(
+        shiny::p(shiny::strong("Statistique : "), formater_champ(res$statistique)),
+        shiny::p(shiny::strong("p-value : "), formater_p(res$p_value)),
+        shiny::p(shiny::strong("IC 95 % : "), formater_champ(res$ic_95)),
+        shiny::p(shiny::strong("Décision : "), formater_champ(res$decision)),
+        shiny::p(class = "mb-0", shiny::strong("Interprétation : "), formater_champ(res$interpretation))
+      )
+    )
+  })
+
+  output$plot_diagnostic_inference <- plotly::renderPlotly({
+    res <- res_inference()
+    shiny::validate(shiny::need(
+      !is.null(res),
+      "Lancez l'analyse pour afficher le diagnostic graphique."
+    ))
+    shiny::validate(shiny::need(
+      !is.null(res$plot),
+      "Aucun graphique de diagnostic fourni par R/04_inference.R."
+    ))
+
+    graphique <- srv_convertir_graphique(res$plot)
+    shiny::validate(shiny::need(
+      !is.null(graphique),
+      "Le graphique doit être de classe plotly ou ggplot."
+    ))
+    graphique
+  })
+
   # ===========================================================================
   # TODO Commit 6 : Onglet 5
   # ===========================================================================
