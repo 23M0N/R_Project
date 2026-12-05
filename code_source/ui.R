@@ -1,163 +1,167 @@
 # =============================================================================
 # ui.R - Interface utilisateur de l'application Shiny
-# Projet : impact des heures d'étude sur les résultats des étudiants
-# Groupe 13 - CI1
+# StudyPulse Analytics - Temps d'étude & réussite académique
 # =============================================================================
-# L'application est organisée en cinq espaces :
-#   1. Sources & Fusion
-#   2. Préparation & Qualité
-#   3. Exploration Descriptive
-#   4. Inférence Statistique
-#   5. Restitution & Exports
-#
-# Les cartes KPI, les diagnostics de jointure et les résultats des tests sont
-# rendus dynamiquement par server.R via les sorties uiOutput().
+# Tous les inputId et outputId sont conservés à l'identique pour rester
+# parfaitement compatible avec server.R.
 # =============================================================================
 
 ui <- bslib::page_navbar(
   title = shiny::tagList(
-    shiny::icon("chart-line"),
-    " Heures d'étude & résultats — Groupe 13"
+    shiny::span(class = "brand-mark", shiny::icon("heart-pulse")),
+    shiny::span("StudyPulse Analytics")
   ),
-  window_title = "Heures d'étude et résultats — Groupe 13",
+  window_title = "StudyPulse Analytics — Temps d'étude & réussite",
   theme = bslib::bs_theme(
     version = 5,
-    bootswatch = "flatly"
+    primary = "#2563EB",
+    secondary = "#64748B",
+    success = "#15803D",
+    warning = "#D97706",
+    danger = "#DC2626",
+    bg = "#F4F6F9",
+    fg = "#1E293B",
+    base_font = bslib::font_collection(
+      "Inter", "system-ui", "-apple-system", "Segoe UI", "sans-serif"
+    ),
+    heading_font = bslib::font_collection(
+      "Inter", "system-ui", "-apple-system", "Segoe UI", "sans-serif"
+    )
   ),
   header = shiny::tags$head(
+    shiny::tags$link(rel = "preconnect", href = "https://fonts.googleapis.com"),
+    shiny::tags$link(
+      rel = "preconnect",
+      href = "https://fonts.gstatic.com",
+      crossorigin = ""
+    ),
     shiny::tags$link(
       rel = "stylesheet",
-      type = "text/css",
-      href = "style.css"
-    )
+      href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    ),
+    shiny::tags$link(rel = "stylesheet", type = "text/css", href = "style.css")
   ),
-  fillable = FALSE,
+  fillable = TRUE,
 
   # ===========================================================================
-  # 1. SOURCES & FUSION
+  # SOURCES & INTÉGRATION
   # ===========================================================================
   bslib::nav_panel(
-    title = "1. Sources & Fusion",
-    shiny::div(
-      class = "tab-section",
-
-      # Barre d'action : chargement MySQL + fusion du CSV
-      bslib::card(
-        class = "action-card mb-3",
-        bslib::card_body(
-          class = "d-flex flex-wrap justify-content-between align-items-center gap-3",
-          shiny::div(
-            shiny::h5(class = "mb-1", "Collecte et fusion des données"),
-            shiny::p(
-              class = "text-muted mb-0",
-              "Chargez les données MySQL, fusionnez-les avec le fichier CSV ",
-              "des étudiants via un inner_join sur id_etudiant."
-            )
-          ),
-          shiny::div(
-            class = "d-flex flex-wrap align-items-center gap-2",
-            shiny::actionButton(
-              inputId = "btn_charger_donnees",
-              label = "Charger MySQL & Fusionner CSV",
-              class = "btn-primary"
-            ),
-            shiny::uiOutput("badge_mode_donnees")
-          )
-        )
-      ),
-
-      # Cartes de diagnostic de la jointure
-      shiny::div(
-        class = "mb-3",
-        shiny::uiOutput("bilan_jointure")
-      ),
-
-      # Aperçu des tables sources et de la table fusionnée
-      bslib::navset_card_tab(
-        title = "Aperçu des données sources et fusionnées",
-        full_screen = TRUE,
-        bslib::nav_panel(
-          title = "MySQL (brut)",
-          DT::DTOutput("table_sql_brute")
-        ),
-        bslib::nav_panel(
-          title = "CSV (brut)",
-          DT::DTOutput("table_csv_brute")
-        ),
-        bslib::nav_panel(
-          title = "Fusion inner_join",
-          DT::DTOutput("table_fusionnee")
-        )
-      )
-    )
-  ),
-
-  # ===========================================================================
-  # 2. PRÉPARATION & QUALITÉ
-  # ===========================================================================
-  bslib::nav_panel(
-    title = "2. Préparation & Qualité",
-    shiny::div(
-      class = "tab-section",
-
-      # Indicateurs du pipeline de préparation
-      shiny::div(
-        class = "mb-3",
-        shiny::uiOutput("kpi_preparation")
-      ),
-
-      # Dictionnaire des règles et journal des exclusions
-      bslib::layout_column_wrap(
-        width = 1 / 2,
-        bslib::card(
-          bslib::card_header(
-            shiny::icon("clipboard-list"),
-            "Dictionnaire des règles de nettoyage"
-          ),
-          bslib::card_body(
-            DT::DTOutput("table_regles_nettoyage")
-          )
-        ),
-        bslib::card(
-          bslib::card_header(
-            shiny::icon("triangle-exclamation"),
-            "Journal des exclusions"
-          ),
-          bslib::card_body(
-            DT::DTOutput("table_journal_exclusions")
-          )
-        )
-      ),
-
-      # Aperçu du jeu de données nettoyé
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header(
-          shiny::icon("table"),
-          "Aperçu du jeu de données nettoyé"
-        ),
-        bslib::card_body(
-          DT::DTOutput("table_donnees_clean")
-        )
-      )
-    )
-  ),
-
-  # ===========================================================================
-  # 3. EXPLORATION DESCRIPTIVE
-  # ===========================================================================
-  bslib::nav_panel(
-    title = "3. Exploration Descriptive",
+    title = "Sources & Intégration",
+    icon = shiny::icon("database"),
     bslib::layout_sidebar(
-      fillable = FALSE,
-
-      # Filtres d'exploration
+      fillable = TRUE,
       sidebar = bslib::sidebar(
-        width = 320,
+        width = 260,
+        title = "Intégration des sources",
+        shiny::p(
+          class = "sidebar-lead",
+          "Chargez les données MySQL puis fusionnez-les avec le fichier CSV ",
+          "de suivi académique."
+        ),
+        shiny::actionButton(
+          inputId = "btn_charger_donnees",
+          label = "Charger & fusionner",
+          class = "btn-primary w-100",
+          icon = shiny::icon("arrows-rotate")
+        ),
+        shiny::hr(),
+        shiny::div(
+          class = "sidebar-note",
+          shiny::tags$strong("Clé de jointure"),
+          shiny::tags$p(
+            "La fusion ",
+            shiny::tags$code("inner_join"),
+            " sur ",
+            shiny::tags$code("id_etudiant"),
+            " conserve uniquement les identifiants présents dans les deux sources."
+          )
+        )
+      ),
+      shiny::div(
+        class = "d-flex flex-column gap-3 h-100",
+        shiny::uiOutput("bilan_jointure"),
+        bslib::navset_card_pill(
+          full_screen = TRUE,
+          bslib::nav_panel(
+            title = "MySQL brut",
+            DT::DTOutput("table_sql_brute")
+          ),
+          bslib::nav_panel(
+            title = "CSV brut",
+            DT::DTOutput("table_csv_brute")
+          ),
+          bslib::nav_panel(
+            title = "Fusion",
+            DT::DTOutput("table_fusionnee")
+          )
+        )
+      )
+    )
+  ),
+
+  # ===========================================================================
+  # QUALITÉ DES DONNÉES
+  # ===========================================================================
+  bslib::nav_panel(
+    title = "Qualité des Données",
+    icon = shiny::icon("filter"),
+    bslib::layout_sidebar(
+      fillable = TRUE,
+      sidebar = bslib::sidebar(
+        width = 260,
+        title = "Contrôle qualité",
+        shiny::p(
+          class = "sidebar-lead",
+          "Le pipeline applique les règles de nettoyage, documente chaque ",
+          "exclusion et produit le jeu de données exploitable."
+        ),
+        shiny::div(
+          class = "sidebar-note",
+          shiny::tags$strong("Ce que vous trouverez ici"),
+          shiny::tags$ul(
+            shiny::tags$li("Le dictionnaire des règles appliquées."),
+            shiny::tags$li("Le journal détaillé des exclusions."),
+            shiny::tags$li("Un aperçu du jeu nettoyé et enrichi.")
+          )
+        )
+      ),
+      shiny::div(
+        class = "d-flex flex-column gap-3 h-100",
+        shiny::uiOutput("kpi_preparation"),
+        bslib::navset_card_pill(
+          full_screen = TRUE,
+          bslib::nav_panel(
+            title = "Règles de nettoyage",
+            DT::DTOutput("table_regles_nettoyage")
+          ),
+          bslib::nav_panel(
+            title = "Journal des exclusions",
+            DT::DTOutput("table_journal_exclusions")
+          ),
+          bslib::nav_panel(
+            title = "Données nettoyées",
+            DT::DTOutput("table_donnees_clean")
+          )
+        )
+      )
+    )
+  ),
+
+  # ===========================================================================
+  # EXPLORATION
+  # ===========================================================================
+  bslib::nav_panel(
+    title = "Exploration",
+    icon = shiny::icon("chart-line"),
+    bslib::layout_sidebar(
+      fillable = TRUE,
+      sidebar = bslib::sidebar(
+        width = 260,
         title = "Filtres d'exploration",
         shiny::selectInput(
           inputId = "filtre_filiere",
-          label = "Filière :",
+          label = "Filière",
           choices = c(
             "Toutes",
             "Génie Informatique",
@@ -167,98 +171,71 @@ ui <- bslib::page_navbar(
         ),
         shiny::selectInput(
           inputId = "filtre_genre",
-          label = "Genre :",
+          label = "Genre",
           choices = c("Tous", "Homme", "Femme"),
           selected = "Tous"
         ),
         shiny::selectInput(
           inputId = "filtre_boursier",
-          label = "Statut boursier :",
+          label = "Statut boursier",
           choices = c("Tous", "Oui", "Non"),
           selected = "Tous"
         ),
         shiny::sliderInput(
           inputId = "filtre_heures",
-          label = "Plage d'heures d'étude / semaine :",
+          label = "Heures d'étude / semaine",
           min = 0,
           max = 30,
           value = c(0, 30),
           step = 1
         ),
-        shiny::hr(),
         shiny::actionButton(
           inputId = "btn_reset_filtres",
           label = "Réinitialiser les filtres",
-          class = "btn-outline-secondary btn-sm"
+          class = "btn-outline-secondary btn-sm w-100",
+          icon = shiny::icon("rotate-left")
         )
       ),
-
-      # KPI et tableau d'indicateurs
       shiny::div(
-        class = "mb-3",
-        shiny::uiOutput("kpi_descriptifs")
-      ),
-      bslib::card(
-        bslib::card_header(
-          shiny::icon("chart-bar"),
-          "Indicateurs descriptifs"
-        ),
-        bslib::card_body(
-          DT::DTOutput("table_indicateurs")
-        )
-      ),
-
-      # Graphiques interactifs (plotly)
-      bslib::layout_column_wrap(
-        width = 1 / 2,
-        class = "mt-3",
-        bslib::card(
-          bslib::card_header(
-            shiny::icon("chart-column"),
-            "Distribution des heures d'étude"
+        class = "d-flex flex-column gap-3 h-100",
+        shiny::uiOutput("kpi_descriptifs"),
+        bslib::navset_card_pill(
+          full_screen = TRUE,
+          bslib::nav_panel(
+            title = "Indicateurs",
+            DT::DTOutput("table_indicateurs")
           ),
-          bslib::card_body(
-            plotly::plotlyOutput("plot_dist_heures", height = "360px")
-          )
-        ),
-        bslib::card(
-          bslib::card_header(
-            shiny::icon("box"),
-            "Notes selon le niveau d'étude hebdomadaire"
+          bslib::nav_panel(
+            title = "Distribution",
+            plotly::plotlyOutput("plot_dist_heures", height = "300px")
           ),
-          bslib::card_body(
-            plotly::plotlyOutput("plot_boxplot_notes", height = "360px")
+          bslib::nav_panel(
+            title = "Notes par niveau",
+            plotly::plotlyOutput("plot_boxplot_notes", height = "300px")
+          ),
+          bslib::nav_panel(
+            title = "Nuage de points",
+            plotly::plotlyOutput("plot_scatter_regression", height = "300px")
           )
-        )
-      ),
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header(
-          shiny::icon("chart-line"),
-          "Nuage de points : note moyenne vs heures d'étude"
-        ),
-        bslib::card_body(
-          plotly::plotlyOutput("plot_scatter_regression", height = "430px")
         )
       )
     )
   ),
 
   # ===========================================================================
-  # 4. INFÉRENCE STATISTIQUE
+  # INFÉRENCE STATISTIQUE
   # ===========================================================================
   bslib::nav_panel(
-    title = "4. Inférence Statistique",
+    title = "Inférence Statistique",
+    icon = shiny::icon("flask"),
     bslib::layout_sidebar(
-      fillable = FALSE,
-
-      # Paramètres de l'analyse
+      fillable = TRUE,
       sidebar = bslib::sidebar(
-        width = 340,
+        width = 260,
         title = "Paramètres du test",
         shiny::selectInput(
           inputId = "choix_analyse_inf",
-          label = "Choisir l'analyse statistique :",
+          label = "Analyse statistique",
           choices = c(
             "1. Comparaison de moyennes (Admis vs Ajournés)",
             "2. ANOVA (Note selon niveau d'étude)",
@@ -270,13 +247,13 @@ ui <- bslib::page_navbar(
           condition = "input.choix_analyse_inf.indexOf('Khi-2') !== -1",
           shiny::selectInput(
             inputId = "var_khi2",
-            label = "Variable qualitative à croiser :",
+            label = "Variable qualitative à croiser",
             choices = c("boursier", "filiere", "genre")
           )
         ),
         shiny::sliderInput(
           inputId = "seuil_alpha",
-          label = "Seuil de significativité (α) :",
+          label = "Seuil de significativité (α)",
           min = 0.01,
           max = 0.10,
           value = 0.05,
@@ -284,50 +261,58 @@ ui <- bslib::page_navbar(
         ),
         shiny::actionButton(
           inputId = "btn_lancer_inference",
-          label = "Lancer / Actualiser le test",
-          class = "btn-success w-100"
+          label = "Lancer l'analyse",
+          class = "btn-success w-100",
+          icon = shiny::icon("play")
         )
       ),
-
-      # Cartes produites par le serveur : protocole, conditions, décision
       shiny::div(
-        class = "d-grid gap-3",
-        shiny::uiOutput("carte_protocole_test"),
-        shiny::uiOutput("carte_conditions_test"),
-        shiny::uiOutput("carte_decision_test")
-      ),
-
-      # Graphique associé au test sélectionné
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header(
-          shiny::icon("chart-line"),
-          "Diagnostic graphique du test"
+        class = "inference-grid",
+        shiny::div(
+          class = "inference-col",
+          shiny::uiOutput("carte_protocole_test"),
+          shiny::uiOutput("carte_conditions_test")
         ),
-        bslib::card_body(
-          plotly::plotlyOutput("plot_diagnostic_inference", height = "420px")
+        shiny::div(
+          class = "inference-col",
+          shiny::uiOutput("carte_decision_test"),
+          bslib::card(
+            class = "flex-grow-1",
+            bslib::card_header(
+              shiny::icon("chart-line"),
+              "Diagnostic graphique"
+            ),
+            bslib::card_body(
+              plotly::plotlyOutput(
+                "plot_diagnostic_inference",
+                height = "320px"
+              )
+            )
+          )
         )
       )
     )
   ),
 
   # ===========================================================================
-  # 5. RESTITUTION & EXPORTS
+  # EXPORTS & RAPPORT
   # ===========================================================================
   bslib::nav_panel(
-    title = "5. Restitution & Exports",
+    title = "Exports & Rapport",
+    icon = shiny::icon("file-export"),
     shiny::div(
-      class = "tab-section",
-      shiny::p(
-        class = "text-muted",
-        "Exportez le jeu de données préparé, les graphiques ou le rapport ",
-        "synthétique de l'étude."
+      class = "exports-shell",
+      shiny::div(
+        class = "exports-head",
+        shiny::h3("Téléchargez vos livrables"),
+        shiny::p(
+          "Exportez le jeu de données préparé, un graphique de synthèse ",
+          "ou le rapport complet de l'étude."
+        )
       ),
-
       bslib::layout_column_wrap(
         width = 1 / 3,
-
-        # Export des données nettoyées
+        class = "exports-grid",
         bslib::card(
           bslib::card_header(
             shiny::icon("table"),
@@ -336,27 +321,25 @@ ui <- bslib::page_navbar(
           bslib::card_body(
             shiny::p(
               class = "text-muted small",
-              "Téléchargez le jeu de données nettoyé et enrichi des ",
-              "variables dérivées au format CSV."
+              "Jeu de données nettoyé et enrichi des variables dérivées, ",
+              "au format CSV UTF-8."
             ),
             shiny::downloadButton(
               outputId = "dl_donnees_clean_csv",
-              label = "Télécharger le jeu nettoyé (.csv)",
-              class = "btn-primary"
+              label = "Télécharger le CSV",
+              class = "btn-primary w-100"
             )
           )
         ),
-
-        # Export d'un graphique
         bslib::card(
           bslib::card_header(
             shiny::icon("image"),
-            "Graphiques"
+            "Graphique de synthèse"
           ),
           bslib::card_body(
             shiny::selectInput(
               inputId = "choix_graph_export",
-              label = "Graphique à exporter :",
+              label = "Graphique à exporter",
               choices = c(
                 "Distribution heures d'étude",
                 "Boxplot notes par niveau",
@@ -365,29 +348,27 @@ ui <- bslib::page_navbar(
             ),
             shiny::downloadButton(
               outputId = "dl_graphique_png",
-              label = "Télécharger le graphique (.png)",
-              class = "btn-info"
+              label = "Télécharger le PNG",
+              class = "btn-primary w-100"
             )
           )
         ),
-
-        # Génération du rapport final
         bslib::card(
           bslib::card_header(
             shiny::icon("file-lines"),
-            "Rapport synthétique"
+            "Rapport d'analyse"
           ),
           bslib::card_body(
             shiny::radioButtons(
               inputId = "format_rapport",
-              label = "Format du rapport :",
+              label = "Format du rapport",
               choices = c("HTML" = "html", "PDF" = "pdf"),
               inline = TRUE
             ),
             shiny::downloadButton(
               outputId = "dl_rapport_final",
-              label = "Générer et télécharger le rapport",
-              class = "btn-success"
+              label = "Télécharger le rapport",
+              class = "btn-success w-100"
             )
           )
         )
@@ -395,10 +376,17 @@ ui <- bslib::page_navbar(
     )
   ),
 
-  # Pied de page institutionnel
+  # Badge de mode placé discrètement à droite de la barre de navigation
+  bslib::nav_spacer(),
+  bslib::nav_item(
+    shiny::div(
+      class = "navbar-status",
+      shiny::uiOutput("badge_mode_donnees")
+    )
+  ),
+
   footer = shiny::div(
-    class = "app-footer text-center text-muted small py-3",
-    "Groupe 13 — CI1 · Projet R / Shiny · ",
-    "L'impact des heures d'étude sur les résultats des étudiants"
+    class = "app-footer",
+    "StudyPulse Analytics — Analyse du temps d'étude et de la réussite académique"
   )
 )
