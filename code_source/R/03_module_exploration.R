@@ -1,214 +1,158 @@
-library(shiny)
-library(dplyr)
-library(ggplot2)
+# =============================================================================
+# 03_module_exploration.R - Application d'exploration autonome (optionnelle)
+# =============================================================================
+# Ce fichier n'est PAS utilisé par l'application principale (global.R ne source
+# que 03_descriptif.R). Il conserve le travail d'exploration sous forme de
+# fonction sans aucune exécution au chargement.
+#
+# Pour lancer la démonstration autonome :
+#   app <- creer_application_exploration(donnees_nettoyees)
+#   shiny::runApp(app)
+# =============================================================================
 
-data <- read.csv(
-  "../data/donnees_fusionnees_nettoyees.csv",
-  fileEncoding = "UTF-8",
-  stringsAsFactors = FALSE
-)
+creer_application_exploration <- function(data) {
+  if (is.null(data) || !is.data.frame(data)) {
+    stop("creer_application_exploration() attend un data.frame.", call. = FALSE)
+  }
 
-ui <- fluidPage(
-  
-  titlePanel("StudyTime - Exploration"),
-  
-  fluidRow(
- 
-    column(
-      width = 4,
-      
-      wellPanel(
-        selectInput(
-          "resultat",
-          "Résultat académique",
-          choices = c("Tous", "Validé", "Rattrapage")
-        ),
-        
-        selectInput(
-          "graphique",
-          "Choisir une visualisation",
-          choices = c(
-            "Histogramme",
-            "Boxplot",
-            "Nuage de points",
-            "Analyse de l'assiduité"
-          )
-        ),
-        
-        hr(),
-        
-        h3("Indicateurs statistiques"),
-        tableOutput("indicateurs")
+  ui <- shiny::fluidPage(
+    shiny::titlePanel("StudyPulse - Exploration"),
+    shiny::fluidRow(
+      shiny::column(
+        width = 4,
+        shiny::wellPanel(
+          shiny::selectInput(
+            "resultat",
+            "Résultat académique",
+            choices = c("Tous", sort(unique(as.character(data$resultat))))
+          ),
+          shiny::selectInput(
+            "graphique",
+            "Choisir une visualisation",
+            choices = c(
+              "Histogramme",
+              "Boxplot",
+              "Nuage de points",
+              "Analyse de l'assiduité"
+            )
+          ),
+          shiny::hr(),
+          shiny::h3("Indicateurs statistiques"),
+          shiny::tableOutput("indicateurs")
+        )
+      ),
+      shiny::column(
+        width = 8,
+        shiny::h3("Visualisation"),
+        shiny::plotOutput("visualisation", height = "450px")
       )
     ),
-
-    column(
-      width = 8,
-      
-      h3("Visualisation"),
-      
-      plotOutput(
-        "visualisation",
-        height = "450px"
+    shiny::hr(),
+    shiny::fluidRow(
+      shiny::column(
+        width = 12,
+        shiny::h3("Données des étudiants"),
+        shiny::tableOutput("tableau")
       )
     )
-  ),
-  
-  hr(),
-
-  fluidRow(
-    column(
-      width = 12,
-      
-      h3("Données des étudiants"),
-      tableOutput("tableau")
-    )
   )
-)
 
-server <- function(input, output, session) {
-  
-  donnees_filtrees <- reactive({
-    
-    if (input$resultat == "Tous") {
-      data
-    } else {
-      data %>%
-        filter(resultat == input$resultat)
-    }
-    
-  })
-  
-  output$tableau <- renderTable({
-    donnees_filtrees()
-  })
-  
-  output$indicateurs <- renderTable({
-    
-    d <- donnees_filtrees()
-    
-    data.frame(
-      Indicateur = c(
-        "Nombre d'étudiants",
-        "Moyenne des notes",
-        "Moyenne des heures d'étude",
-        "Taux de réussite (%)",
-        "Moyenne du taux de présence (%)",
-        "Écart-type des notes"
-      ),
-      
-      Valeur = round(c(
-        nrow(d),
-        mean(d$note_moyenne, na.rm = TRUE),
-        mean(d$heures_etude, na.rm = TRUE),
-        mean(d$resultat == "Validé", na.rm = TRUE) * 100,
-        mean(d$taux_presence, na.rm = TRUE),
-        sd(d$note_moyenne, na.rm = TRUE)
-      ), 2)
-    )
-    
-  }, na = "Non applicable")
-  
+  server <- function(input, output, session) {
+    donnees_filtrees <- shiny::reactive({
+      if (is.null(input$resultat) || identical(input$resultat, "Tous")) {
+        data
+      } else {
+        data[as.character(data$resultat) == input$resultat, , drop = FALSE]
+      }
+    })
 
-  
-  output$visualisation <- renderPlot({
-    
-    d <- donnees_filtrees()
-    
-    validate(
-      need(nrow(d) > 0, "Aucune donnée disponible.")
-    )
+    output$tableau <- shiny::renderTable(donnees_filtrees())
 
-    
-    if (input$graphique == "Histogramme") {
-      
-      ggplot(d, aes(x = note_moyenne)) +
-        geom_histogram(
-          binwidth = 1,
-          fill = "steelblue",
-          color = "white"
-        ) +
-        labs(
-          title = "Distribution des notes",
-          x = "Note moyenne",
-          y = "Nombre d'étudiants"
-        ) +
-        theme_minimal()
-      
- 
-      
-    } else if (input$graphique == "Boxplot") {
-      
-      ggplot(d, aes(x = resultat,
-                    y = note_moyenne,
-                    fill = resultat)) +
-        geom_boxplot() +
-        labs(
-          title = "Distribution des notes selon le résultat",
-          x = "Résultat académique",
-          y = "Note moyenne"
-        ) +
-        theme_minimal()
-      
+    output$indicateurs <- shiny::renderTable({
+      d <- donnees_filtrees()
+      shiny::req(nrow(d) > 0)
+      data.frame(
+        Indicateur = c(
+          "Nombre d'étudiants",
+          "Moyenne des notes",
+          "Moyenne des heures d'étude",
+          "Taux de réussite (%)",
+          "Moyenne du taux de présence (%)",
+          "Écart-type des notes"
+        ),
+        Valeur = round(c(
+          nrow(d),
+          mean(as.numeric(d$note_moyenne), na.rm = TRUE),
+          mean(as.numeric(d$heures_etude), na.rm = TRUE),
+          mean(grepl("valid|admis", tolower(as.character(d$resultat))), na.rm = TRUE) * 100,
+          mean(as.numeric(d$taux_presence), na.rm = TRUE),
+          stats::sd(as.numeric(d$note_moyenne), na.rm = TRUE)
+        ), 2)
+      )
+    }, na = "Non applicable")
 
-      
-    } else if (input$graphique == "Nuage de points") {
-      
-      ggplot(d, aes(x = heures_etude,
-                    y = note_moyenne)) +
-        geom_point(color = "steelblue", alpha = 0.7) +
-        geom_smooth(
-          method = "lm",
-          formula = y ~ x,
-          color = "red"
-        ) +
-        labs(
-          title = "Relation entre temps d'étude et notes",
-          x = "Heures d'étude",
-          y = "Note moyenne"
-        ) +
-        theme_minimal()
-      
+    output$visualisation <- shiny::renderPlot({
+      d <- donnees_filtrees()
+      shiny::validate(shiny::need(nrow(d) > 0, "Aucune donnée disponible."))
 
-      
-    } else if (input$graphique == "Analyse de l'assiduité") {
-      
-      analyse_assiduite <- d %>%
-        group_by(niveau_assiduite) %>%
-        summarise(
-          nombre_etudiants = n(),
-          moyenne_notes = mean(
-            note_moyenne,
-            na.rm = TRUE
-          ),
-          .groups = "drop"
+      if (identical(input$graphique, "Histogramme")) {
+        ggplot2::ggplot(d, ggplot2::aes(x = note_moyenne)) +
+          ggplot2::geom_histogram(binwidth = 1, fill = "steelblue", color = "white") +
+          ggplot2::labs(
+            title = "Distribution des notes",
+            x = "Note moyenne", y = "Nombre d'étudiants"
+          ) +
+          ggplot2::theme_minimal()
+      } else if (identical(input$graphique, "Boxplot")) {
+        ggplot2::ggplot(
+          d,
+          ggplot2::aes(x = resultat, y = note_moyenne, fill = resultat)
+        ) +
+          ggplot2::geom_boxplot() +
+          ggplot2::labs(
+            title = "Distribution des notes selon le résultat",
+            x = "Résultat académique", y = "Note moyenne"
+          ) +
+          ggplot2::theme_minimal()
+      } else if (identical(input$graphique, "Nuage de points")) {
+        ggplot2::ggplot(d, ggplot2::aes(x = heures_etude, y = note_moyenne)) +
+          ggplot2::geom_point(color = "steelblue", alpha = 0.7) +
+          ggplot2::geom_smooth(method = "lm", formula = y ~ x, color = "red") +
+          ggplot2::labs(
+            title = "Relation entre temps d'étude et notes",
+            x = "Heures d'étude", y = "Note moyenne"
+          ) +
+          ggplot2::theme_minimal()
+      } else {
+        analyse <- stats::aggregate(
+          note_moyenne ~ niveau_assiduite,
+          data = d,
+          FUN = function(x) mean(as.numeric(x), na.rm = TRUE)
         )
-      
-      ggplot(
-        analyse_assiduite,
-        aes(
-          x = niveau_assiduite,
-          y = moyenne_notes,
-          fill = niveau_assiduite
-        )
-      ) +
-        geom_col(width = 0.6) +
-        geom_text(
-          aes(label = round(moyenne_notes, 2)),
-          vjust = -0.5
+        names(analyse)[2] <- "moyenne_notes"
+        ggplot2::ggplot(
+          analyse,
+          ggplot2::aes(
+            x = niveau_assiduite,
+            y = moyenne_notes,
+            fill = niveau_assiduite
+          )
         ) +
-        labs(
-          title = "Notes moyennes selon le niveau d'assiduité",
-          x = "Niveau d'assiduité",
-          y = "Note moyenne (/20)"
-        ) +
-        scale_y_continuous(limits = c(0, 21)) +
-        theme_minimal() +
-        theme(legend.position = "none")
-    }
-    
-  })
-  
+          ggplot2::geom_col(width = 0.6) +
+          ggplot2::geom_text(
+            ggplot2::aes(label = round(moyenne_notes, 2)),
+            vjust = -0.5
+          ) +
+          ggplot2::labs(
+            title = "Notes moyennes selon le niveau d'assiduité",
+            x = "Niveau d'assiduité", y = "Note moyenne (/20)"
+          ) +
+          ggplot2::scale_y_continuous(limits = c(0, 21)) +
+          ggplot2::theme_minimal() +
+          ggplot2::theme(legend.position = "none")
+      }
+    })
+  }
+
+  shiny::shinyApp(ui = ui, server = server)
 }
-
-shinyApp(ui = ui, server = server)

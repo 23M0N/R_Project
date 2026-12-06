@@ -90,9 +90,9 @@ exporter_journal_csv <- function(journal, chemin_fichier = "journal_nettoyage.cs
 nettoyer_donnees <- function(df_fusion,
                              filieres_connues = c("Génie Informatique", "Génie Industriel"),
                              exclure_presence_nulle = TRUE,
-                             exporter_csv = TRUE,
+                             exporter_csv = FALSE,
                              chemin_csv = "donnees_nettoyees.csv",
-                             exporter_journal = TRUE,
+                             exporter_journal = FALSE,
                              chemin_journal = "journal_nettoyage.csv") {
 
   # --- 0. Vérification que l'entrée correspond bien à la fusion du Membre 1 ---
@@ -102,7 +102,7 @@ nettoyer_donnees <- function(df_fusion,
 
   colonnes_fusion_requises <- c(
     "id_etudiant", "filiere", "genre", "boursier",
-    "taux_presence", "note_moyenne", "resultat"
+    "heures_etude", "taux_presence", "note_moyenne", "resultat"
   )
   colonnes_manquantes <- setdiff(colonnes_fusion_requises, names(df_fusion))
   if (length(colonnes_manquantes) > 0) {
@@ -292,6 +292,52 @@ nettoyer_donnees <- function(df_fusion,
   )
 
   # ============================================================================
+  # 3bis. heures_etude : Manquants, Texte inattendu, Hors limites [0, 80]
+  # ============================================================================
+
+  masque_heures_na <- est_manquant(df$heures_etude)
+  n_heures_na <- sum(masque_heures_na)
+  rejets <- enregistrer_rejets(rejets, df[masque_heures_na, , drop = FALSE], "heures_etude", "Valeur manquante")
+  df <- df[!masque_heures_na, , drop = FALSE]
+  journal <- ajouter_entree_journal(
+    journal,
+    etape = "3d. Valeurs manquantes",
+    colonne = "heures_etude",
+    anomalies = n_heures_na,
+    action = "Suppression des lignes sans heures d'étude",
+    restantes = nrow(df)
+  )
+
+  heures_txt <- trimws(as.character(df$heures_etude))
+  heures_num <- suppressWarnings(as.numeric(gsub(",", ".", heures_txt)))
+  masque_heures_texte <- is.na(heures_num)
+  n_heures_texte <- sum(masque_heures_texte)
+  rejets <- enregistrer_rejets(rejets, df[masque_heures_texte, , drop = FALSE], "heures_etude", "Texte inattendu / non numérique")
+  df <- df[!masque_heures_texte, , drop = FALSE]
+  df$heures_etude <- heures_num[!masque_heures_texte]
+  journal <- ajouter_entree_journal(
+    journal,
+    etape = "3e. Texte inattendu",
+    colonne = "heures_etude",
+    anomalies = n_heures_texte,
+    action = "Suppression des valeurs non numériques",
+    restantes = nrow(df)
+  )
+
+  masque_heures_bornes <- df$heures_etude < 0 | df$heures_etude > 80
+  n_heures_bornes <- sum(masque_heures_bornes)
+  rejets <- enregistrer_rejets(rejets, df[masque_heures_bornes, , drop = FALSE], "heures_etude", "Valeur hors limites [0, 80]")
+  df <- df[!masque_heures_bornes, , drop = FALSE]
+  journal <- ajouter_entree_journal(
+    journal,
+    etape = "3f. Valeurs hors limites",
+    colonne = "heures_etude",
+    anomalies = n_heures_bornes,
+    action = "Suppression des valeurs hors [0, 80]",
+    restantes = nrow(df)
+  )
+
+  # ============================================================================
   # 4. resultat : Manquants, Fautes de saisie, Harmonisation ("Validé" / "Rattrapage")
   # ============================================================================
 
@@ -448,15 +494,34 @@ nettoyer_donnees <- function(df_fusion,
     ifelse(df$taux_presence >= 75, "Moyenne", "Faible")
   )
 
-  total_corrections <- total_corrections + nrow(df)
+  # Alias attendu par le rapport R Markdown.
+  df$assiduite <- df$niveau_assiduite
+
+  # Niveau d'étude hebdomadaire (classes d'heures d'étude) attendu par le
+  # rapport et par les exports.
+  breaks_heures <- c(-Inf, 5, 10, 15, 20, Inf)
+  labels_heures <- c(
+    "Faible (0-5 h)", "Modéré (5-10 h)", "Soutenu (10-15 h)",
+    "Intense (15-20 h)", "Très intense (>20 h)"
+  )
+  df$niveau_etude_hebdo <- as.character(
+    cut(
+      df$heures_etude,
+      breaks = breaks_heures,
+      labels = labels_heures,
+      right = FALSE,
+      include.lowest = TRUE
+    )
+  )
+
   journal <- ajouter_entree_journal(
     journal,
     etape = "6. Variables dérivées",
-    colonne = "mention, niveau_assiduite",
+    colonne = "mention, niveau_assiduite, niveau_etude_hebdo",
     anomalies = 0L,
     action = paste0(
-      "Création de `mention` (note_moyenne) et `niveau_assiduite` (taux_presence) sur ",
-      nrow(df), " lignes"
+      "Création de `mention`, `niveau_assiduite`, `assiduite` et ",
+      "`niveau_etude_hebdo` sur ", nrow(df), " lignes"
     ),
     restantes = nrow(df)
   )
@@ -496,28 +561,6 @@ nettoyer_donnees <- function(df_fusion,
 }
 
 # ==============================================================================
-# EXÉCUTION AUTOMATIQUE EN MODE SCRIPT (si `donnees_fusionnees` est en mémoire)
-# Désactivée automatiquement dans Shiny pour ne pas perturber la réactivité
+# Aucune exécution automatique : ce module est chargé par global.R et ses
+# fonctions sont appelées uniquement par server.R.
 # ==============================================================================
-en_mode_shiny <- requireNamespace("shiny", quietly = TRUE) && shiny::isRunning()
-
-if (!en_mode_shiny && exists("donnees_fusionnees", envir = .GlobalEnv)) {
-  resultat_cleaning <- nettoyer_donnees(
-    df_fusion = get("donnees_fusionnees", envir = .GlobalEnv),
-    exporter_csv = TRUE,
-    chemin_csv = "donnees_nettoyees.csv",
-    exporter_journal = TRUE,
-    chemin_journal = "journal_nettoyage.csv"
-  )
-
-  donnees_nettoyees <- resultat_cleaning$data
-  journal_nettoyage <- resultat_cleaning$audit
-  lignes_rejetees   <- resultat_cleaning$rejets
-  resume_nettoyage  <- resultat_cleaning$resume
-
-  cat("\n=== JOURNAL DE NETTOYAGE ET TRAÇABILITÉ ===\n")
-  print(journal_nettoyage)
-  cat("\n=== RÉSUMÉ (KPIs) ===\n")
-  print(resume_nettoyage)
-  cat("\nFichiers exportés : donnees_nettoyees.csv (", nrow(donnees_nettoyees), "lignes ) et journal_nettoyage.csv\n")
-}
