@@ -214,9 +214,27 @@ server <- function(input, output, session) {
   donnees <- shiny::reactiveValues(
     sql_raw = NULL, csv_raw = NULL, merged = NULL, clean = NULL,
     log_exclusions = NULL, regles = NULL, mode = "En attente",
+    nom_fichier_csv = "suivi_scolarite.csv (par défaut)",
     statut_chargement = "initial", message_chargement = NULL,
     statut_preparation = "initial", message_preparation = NULL
   )
+
+  # Détermine le CSV à fusionner : fichier importé par l'utilisateur ou défaut.
+  srv_chemin_csv <- function() {
+    fichier <- input$fichier_csv_utilisateur
+    if (!is.null(fichier) && !is.null(fichier$datapath) &&
+        length(fichier$datapath) == 1 && nzchar(fichier$datapath)) {
+      return(list(
+        chemin = fichier$datapath,
+        nom = if (!is.null(fichier$name) && nzchar(fichier$name)) {
+          fichier$name
+        } else {
+          "fichier importé"
+        }
+      ))
+    }
+    list(chemin = "../database/suivi_scolarite.csv", nom = "suivi_scolarite.csv (par défaut)")
+  }
 
   # --- Pipeline de chargement, fusion et préparation -------------------------
   charger_pipeline <- function() {
@@ -230,8 +248,12 @@ server <- function(input, output, session) {
       return(invisible(FALSE))
     }
 
+    source_csv <- srv_chemin_csv()
+    chemin_csv <- source_csv$chemin
+    donnees$nom_fichier_csv <- source_csv$nom
+
     resultat_chargement <- tryCatch(
-      charger_et_fusionner(db_config, "../database/suivi_scolarite.csv"),
+      charger_et_fusionner(db_config, chemin_csv),
       error = function(e) e
     )
     if (inherits(resultat_chargement, "error")) {
@@ -305,13 +327,21 @@ server <- function(input, output, session) {
     donnees$message_preparation <- NULL
 
     shiny::showNotification(
-      "Données chargées, fusionnées et préparées avec succès",
-      type = "message", duration = 5, session = session
+      paste0(
+        "Données fusionnées avec MySQL et préparées — fichier CSV actif : ",
+        donnees$nom_fichier_csv
+      ),
+      type = "message", duration = 6, session = session
     )
     invisible(TRUE)
   }
 
   shiny::observeEvent(input$btn_charger_donnees, charger_pipeline(), ignoreInit = TRUE)
+  shiny::observeEvent(
+    input$fichier_csv_utilisateur,
+    charger_pipeline(),
+    ignoreInit = TRUE
+  )
   charger_pipeline()
 
   # ===========================================================================
@@ -351,7 +381,10 @@ server <- function(input, output, session) {
       bslib::layout_column_wrap(
         width = 1 / 3,
         srv_carte_kpi("Lignes MySQL", srv_format_entier(n_sql), "Table source : profil étudiant", "database"),
-        srv_carte_kpi("Lignes CSV", srv_format_entier(n_csv), "Table source : suivi académique", "file-csv"),
+        srv_carte_kpi(
+          "Lignes CSV", srv_format_entier(n_csv),
+          paste0("Fichier : ", donnees$nom_fichier_csv), "file-csv"
+        ),
         srv_carte_kpi("Lignes après inner_join", srv_format_entier(n_merged), "Identifiants communs conservés", "link", "#198754")
       ),
       bslib::card(
@@ -365,6 +398,10 @@ server <- function(input, output, session) {
             "dispose à la fois du profil de l'étudiant et de ses mesures d'étude et de résultats."
           ),
           shiny::tags$ul(
+            shiny::tags$li(
+              shiny::tags$strong("Fichier CSV actif : "),
+              donnees$nom_fichier_csv
+            ),
             shiny::tags$li(sprintf("%d lignes MySQL et %d lignes CSV produisent %d lignes fusionnées.", n_sql, n_csv, n_merged)),
             shiny::tags$li(pertes)
           )

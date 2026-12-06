@@ -59,9 +59,20 @@ ui <- bslib::page_navbar(
           "Chargez les données MySQL puis fusionnez-les avec le fichier CSV ",
           "de suivi académique."
         ),
+        shiny::fileInput(
+          inputId = "fichier_csv_utilisateur",
+          label = "Importer un fichier de suivi (.csv) :",
+          accept = c(
+            "text/csv",
+            "text/comma-separated-values,text/plain",
+            ".csv"
+          ),
+          buttonLabel = "Parcourir...",
+          placeholder = "Fichier par défaut (suivi_scolarite.csv)"
+        ),
         shiny::actionButton(
           inputId = "btn_charger_donnees",
-          label = "Charger & fusionner",
+          label = "Fusionner avec MySQL",
           class = "btn-primary w-100",
           icon = shiny::icon("arrows-rotate")
         ),
