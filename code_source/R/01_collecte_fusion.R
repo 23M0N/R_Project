@@ -11,7 +11,9 @@
 #     merged  = <idem, alias>,
 #     sql_raw = <table MySQL brute>,
 #     csv_raw = <table CSV brute>,
-#     mode    = "MySQL connecté" | "Mode démo (MySQL indisponible)"
+#     mode    = "MySQL connecté"
+#             | "Mock MySQL (250 étudiants)"
+#             | "CSV importé (jeu complet)"
 #   )
 #
 # Le fichier n'exécute aucun code au chargement (pas de file.choose(), pas de
@@ -19,6 +21,10 @@
 # =============================================================================
 
 # --- Helpers internes --------------------------------------------------------
+
+# Colonnes attendues de part et d'autre de la fusion.
+colonnes_profil <- c("filiere", "genre", "boursier")
+colonnes_mesure <- c("heures_etude", "taux_presence", "note_moyenne", "resultat")
 
 #' Cherche le premier fichier existant parmi plusieurs chemins candidats.
 trouver_fichier <- function(candidats) {
@@ -144,7 +150,8 @@ lire_table_mysql <- function(db_config) {
   DBI::dbGetQuery(connexion, "SELECT * FROM etudiants")
 }
 
-#' Charge le jeu MySQL de secours (snapshot local) si la base est indisponible.
+#' Charge le mock MySQL (snapshot local de 250 étudiants) si la base est
+#' indisponible. C'est le mode de fonctionnement par défaut sans MySQL.
 lire_snapshot_mysql <- function() {
   chemin <- trouver_fichier(c(
     "../data/etudiants_mysql.csv",
@@ -154,12 +161,66 @@ lire_snapshot_mysql <- function() {
   ))
   if (is.null(chemin)) {
     stop(
-      "MySQL est indisponible et aucun snapshot local 'data/etudiants_mysql.csv' ",
-      "n'a été trouvé.",
+      "MySQL est indisponible et le mock local 'data/etudiants_mysql.csv' ",
+      "est introuvable. Régénérez-le avec : Rscript data/generer_donnees_demo.R",
       call. = FALSE
     )
   }
   lire_csv_suivi(chemin)
+}
+
+#' Indique si un CSV importé contient déjà le profil ET les mesures.
+#' Dans ce cas il s'agit d'un jeu complet : la fusion avec le mock est inutile.
+csv_complet <- function(donnees_csv) {
+  all(c("id_etudiant", colonnes_profil, colonnes_mesure) %in% names(donnees_csv))
+}
+
+#' Génère un profil déterministe pour un identifiant absent du mock.
+#' Cela permet d'importer n'importe quel CSV de suivi, même si ses
+#' identifiants ne font pas partie des 250 étudiants de référence.
+profil_mock_pour_id <- function(id) {
+  codes <- utf8ToInt(id)
+  graine <- sum(codes * seq_along(codes)) + nchar(id)
+
+  filieres <- c("Génie Informatique", "Génie Industriel")
+  genres <- c("Homme", "Femme")
+  boursiers <- c("Oui", "Non")
+
+  list(
+    filiere = filieres[(graine %% 2L) + 1L],
+    genre = genres[((graine %/% 3L) %% 2L) + 1L],
+    boursier = boursiers[((graine %/% 7L) %% 2L) + 1L]
+  )
+}
+
+#' Complète le mock avec les identifiants du CSV qui n'y figurent pas encore.
+etendre_mock_pour_ids <- function(mock, ids) {
+  if (is.null(mock) || !is.data.frame(mock) || !"id_etudiant" %in% names(mock)) {
+    return(mock)
+  }
+
+  ids <- unique(trimws(as.character(ids)))
+  ids <- ids[!is.na(ids) & nzchar(ids)]
+  if (length(ids) == 0) return(mock)
+
+  deja_presents <- toupper(trimws(as.character(mock$id_etudiant)))
+  manquants <- ids[!toupper(ids) %in% deja_presents]
+  if (length(manquants) == 0) return(mock)
+
+  profils <- lapply(manquants, profil_mock_pour_id)
+  ajout <- data.frame(
+    id_etudiant = manquants,
+    filiere = vapply(profils, `[[`, character(1), "filiere"),
+    genre = vapply(profils, `[[`, character(1), "genre"),
+    boursier = vapply(profils, `[[`, character(1), "boursier"),
+    stringsAsFactors = FALSE
+  )
+
+  # Aligne l'ajout sur le schéma exact du mock.
+  for (col in setdiff(names(mock), names(ajout))) ajout[[col]] <- NA
+  ajout <- ajout[, names(mock), drop = FALSE]
+
+  rbind(mock, ajout)
 }
 
 #' Normalise la clé de jointure pour éviter les échecs de correspondance.
@@ -174,7 +235,12 @@ normaliser_cle <- function(x) {
 
 # --- Fonction principale -----------------------------------------------------
 
-#' Charge la table MySQL fixe, lit le CSV choisi et réalise l'inner_join.
+#' Charge les profils (MySQL ou mock local) et fusionne avec le CSV choisi.
+#'
+#' Un CSV peut être soit un simple fichier de suivi (mesures seules), soit un
+#' jeu complet (profil + mesures). Dans le premier cas, la fusion se fait par
+#' `inner_join` sur `id_etudiant` ; les identifiants inconnus du mock reçoivent
+#' un profil généré automatiquement.
 #'
 #' @param db_config Liste de configuration MySQL (host, port, dbname, user,
 #'   password) fournie par global.R.
@@ -212,19 +278,49 @@ charger_et_fusionner <- function(db_config = NULL, chemin_csv = NULL) {
     chemin_csv <- chemin_repli
   }
 
-  # 2. Table MySQL fixe. En cas d'indisponibilité, bascule sur le snapshot
-  #    local documenté dans data/ (l'application reste utilisable en démo).
+  # 2. Lecture du CSV sélectionné.
+  donnees_csv <- lire_csv_suivi(chemin_csv)
+
+  # 2a. Cas d'un CSV complet (profil + mesures) : il constitue à lui seul le
+  #     jeu de données. On évite ainsi une fusion qui dupliquerait les colonnes.
+  if (csv_complet(donnees_csv)) {
+    donnees_csv$id_etudiant <- normaliser_cle(donnees_csv$id_etudiant)
+    if (anyDuplicated(donnees_csv$id_etudiant)) {
+      stop("Des doublons ont été détectés sur 'id_etudiant' dans le fichier CSV.", call. = FALSE)
+    }
+
+    donnees_completes <- as.data.frame(donnees_csv, stringsAsFactors = FALSE)
+    return(list(
+      data    = donnees_completes,
+      merged  = donnees_completes,
+      sql_raw = donnees_completes[, c("id_etudiant", colonnes_profil), drop = FALSE],
+      csv_raw = donnees_completes[, c("id_etudiant", colonnes_mesure), drop = FALSE],
+      mode    = "CSV importé (jeu complet)"
+    ))
+  }
+
+  # 2b. Sinon le CSV doit contenir au minimum la clé et les mesures.
+  manquantes <- setdiff(c("id_etudiant", colonnes_mesure), names(donnees_csv))
+  if (length(manquantes) > 0) {
+    stop(
+      "Le CSV importé doit contenir 'id_etudiant' et les colonnes de mesure : ",
+      paste(colonnes_mesure, collapse = ", "),
+      ". Colonnes manquantes : ", paste(manquantes, collapse = ", "), ".",
+      call. = FALSE
+    )
+  }
+
+  # 3. Table de profils : MySQL si disponible, sinon le mock local de 250
+  #    étudiants. Le mock est complété avec les identifiants inconnus du CSV
+  #    afin que l'import d'un fichier personnel fonctionne toujours.
   mode <- "MySQL connecté"
   donnees_mysql <- tryCatch(
     lire_table_mysql(db_config),
     error = function(e) {
-      mode <<- "Mode démo (MySQL indisponible)"
+      mode <<- "Mock MySQL (250 étudiants)"
       lire_snapshot_mysql()
     }
   )
-
-  # 3. Lecture du CSV sélectionné.
-  donnees_csv <- lire_csv_suivi(chemin_csv)
 
   if (!"id_etudiant" %in% names(donnees_mysql)) {
     stop("La table MySQL 'etudiants' ne contient pas la colonne 'id_etudiant'.", call. = FALSE)
@@ -233,6 +329,8 @@ charger_et_fusionner <- function(db_config = NULL, chemin_csv = NULL) {
   # 4. Contrôles de qualité sur la clé avant fusion.
   donnees_mysql$id_etudiant <- normaliser_cle(donnees_mysql$id_etudiant)
   donnees_csv$id_etudiant <- normaliser_cle(donnees_csv$id_etudiant)
+
+  donnees_mysql <- etendre_mock_pour_ids(donnees_mysql, donnees_csv$id_etudiant)
 
   if (anyDuplicated(donnees_mysql$id_etudiant)) {
     stop("Des doublons ont été détectés sur 'id_etudiant' dans la table MySQL.", call. = FALSE)
@@ -250,8 +348,8 @@ charger_et_fusionner <- function(db_config = NULL, chemin_csv = NULL) {
 
   if (nrow(donnees_fusionnees) == 0) {
     stop(
-      "Aucun identifiant commun entre la base MySQL et le fichier CSV importé. ",
-      "Vérifiez la colonne 'id_etudiant'.",
+      "Aucun identifiant commun entre la base MySQL (ou le mock) et le fichier ",
+      "CSV importé. Vérifiez la colonne 'id_etudiant'.",
       call. = FALSE
     )
   }

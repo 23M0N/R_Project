@@ -141,7 +141,7 @@ nettoyer_donnees <- function(df_fusion,
   )
 
   # ============================================================================
-  # 1. id_etudiant : Manquants, Format incohérent (ETU_XXX), Doublons
+  # 1. id_etudiant : Manquants, Format incohérent, Doublons
   # ============================================================================
 
   masque_id_na <- est_manquant(df$id_etudiant)
@@ -171,16 +171,20 @@ nettoyer_donnees <- function(df_fusion,
     restantes = nrow(df)
   )
 
-  masque_id_format <- !grepl("^ETU_[0-9]{3,}$", df$id_etudiant)
+  # Un identifiant valide est alphanumérique (lettres/chiffres) et peut
+  # contenir '_', '-' ou '.'. On accepte ainsi ETU_001 comme les identifiants
+  # d'un CSV importé par l'utilisateur (ex. PERSO_01, 2027-014).
+  motif_id_valide <- "^[A-Z0-9][A-Z0-9_.-]*$"
+  masque_id_format <- !grepl(motif_id_valide, df$id_etudiant)
   n_id_format <- sum(masque_id_format)
-  rejets <- enregistrer_rejets(rejets, df[masque_id_format, , drop = FALSE], "id_etudiant", "Format incohérent (attendu : ETU_XXX)")
+  rejets <- enregistrer_rejets(rejets, df[masque_id_format, , drop = FALSE], "id_etudiant", "Format incohérent (identifiant alphanumérique attendu)")
   df <- df[!masque_id_format, , drop = FALSE]
   journal <- ajouter_entree_journal(
     journal,
     etape = "1c. Format incohérent",
     colonne = "id_etudiant",
     anomalies = n_id_format,
-    action = "Suppression des identifiants hors format ETU_XXX",
+    action = "Suppression des identifiants non alphanumériques",
     restantes = nrow(df)
   )
 

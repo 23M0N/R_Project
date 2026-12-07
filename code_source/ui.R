@@ -56,8 +56,17 @@ ui <- bslib::page_navbar(
         title = "Intégration des sources",
         shiny::p(
           class = "sidebar-lead",
-          "Chargez les données MySQL puis fusionnez-les avec le fichier CSV ",
+          "Chargez la base de profils puis fusionnez-la avec le fichier CSV ",
           "de suivi académique."
+        ),
+        shiny::div(
+          class = "sidebar-note",
+          shiny::tags$strong(shiny::icon("database"), " Sans MySQL"),
+          shiny::tags$p(
+            class = "mb-0",
+            "Un mock de 250 étudiants est utilisé automatiquement. ",
+            "Vous pouvez importer votre propre CSV pour l'analyse."
+          )
         ),
         shiny::fileInput(
           inputId = "fichier_csv_utilisateur",
@@ -72,11 +81,25 @@ ui <- bslib::page_navbar(
         ),
         shiny::actionButton(
           inputId = "btn_charger_donnees",
-          label = "Fusionner avec MySQL",
+          label = "Charger / fusionner",
           class = "btn-primary w-100",
           icon = shiny::icon("arrows-rotate")
         ),
         shiny::hr(),
+        shiny::div(
+          class = "sidebar-note",
+          shiny::tags$strong("Formats de CSV acceptés"),
+          shiny::tags$ul(
+            shiny::tags$li(
+              shiny::tags$strong("Suivi : "),
+              "id_etudiant + heures_etude, taux_presence, note_moyenne, resultat."
+            ),
+            shiny::tags$li(
+              shiny::tags$strong("Complet : "),
+              "le suivi + filiere, genre, boursier."
+            )
+          )
+        ),
         shiny::div(
           class = "sidebar-note",
           shiny::tags$strong("Clé de jointure"),
@@ -85,7 +108,8 @@ ui <- bslib::page_navbar(
             shiny::tags$code("inner_join"),
             " sur ",
             shiny::tags$code("id_etudiant"),
-            " conserve uniquement les identifiants présents dans les deux sources."
+            " conserve uniquement les identifiants présents dans les deux sources. ",
+            "Les identifiants inconnus du mock reçoivent un profil généré automatiquement."
           )
         )
       ),
@@ -95,7 +119,7 @@ ui <- bslib::page_navbar(
         bslib::navset_card_pill(
           full_screen = TRUE,
           bslib::nav_panel(
-            title = "MySQL brut",
+            title = "Profils (MySQL/mock)",
             DT::DTOutput("table_sql_brute")
           ),
           bslib::nav_panel(

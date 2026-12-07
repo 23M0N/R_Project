@@ -1,21 +1,26 @@
 # =============================================================================
-# generer_donnees_demo.R - Génère un jeu de démonstration cohérent
+# generer_donnees_demo.R - Génère le mock MySQL et le CSV de suivi par défaut
 # Projet : impact des heures d'étude sur les résultats des étudiants - Groupe 13
 # =============================================================================
-# Produit :
-#   - data/etudiants_mysql.csv        : snapshot de la table MySQL "etudiants"
-#                                        (utilisé si MySQL est indisponible)
-#   - database/suivi_scolarite.csv    : CSV de suivi académique par défaut
+# Ce script produit le "faux MySQL" utilisé par l'application lorsque MySQL
+# n'est pas installé :
+#   - data/etudiants_mysql.csv     : mock de la table MySQL "etudiants"
+#                                    (250 étudiants fixés par défaut)
+#   - database/suivi_scolarite.csv : CSV de suivi académique par défaut
 #
 # Exécution depuis la racine du projet :
-#   Rscript data/generer_donnees_demo.R
+#   Rscript data/generer_donnees_demo.R          # 250 étudiants
+#   Rscript data/generer_donnees_demo.R 300      # taille personnalisée
 # =============================================================================
+
+# --- Paramètres --------------------------------------------------------------
+args <- commandArgs(trailingOnly = TRUE)
+n <- if (length(args) >= 1) suppressWarnings(as.integer(args[1])) else 250L
+if (is.na(n) || n < 1) n <- 250L
 
 set.seed(2027)
 
-n <- 340L
-
-# --- Profils étudiants (côté MySQL) -----------------------------------------
+# --- Profils étudiants (côté "MySQL") ---------------------------------------
 id_etudiant <- sprintf("ETU_%03d", seq_len(n))
 filiere <- sample(
   c("Génie Informatique", "Génie Industriel"),
@@ -59,10 +64,10 @@ suivi <- data.frame(
 # --- Quelques anomalies réalistes pour alimenter le journal de nettoyage ----
 # Elles portent sur des identifiants présents dans les deux sources afin que
 # l'onglet Qualité des Données montre de vraies exclusions.
-suivi$taux_presence[1:4] <- 0        # présence nulle -> exclue
-suivi$note_moyenne[5:6] <- 25        # note hors [0, 20] -> exclue
-suivi$resultat[7] <- "Admis"         # variante harmonisée en "Validé"
-suivi$taux_presence[8] <- NA         # valeur manquante -> exclue
+if (n >= 4) suivi$taux_presence[1:4] <- 0        # présence nulle -> exclue
+if (n >= 6) suivi$note_moyenne[5:6] <- 25        # note hors [0, 20] -> exclue
+if (n >= 7) suivi$resultat[7] <- "Admis"         # variante harmonisée en "Validé"
+if (n >= 8) suivi$taux_presence[8] <- NA         # valeur manquante -> exclue
 
 # --- Écriture des fichiers --------------------------------------------------
 if (!dir.exists("data")) dir.create("data", recursive = TRUE)
@@ -84,6 +89,6 @@ utils::write.csv(
 )
 
 message(
-  "Fichiers générés : data/etudiants_mysql.csv (", nrow(etudiants),
+  "Mock MySQL généré : data/etudiants_mysql.csv (", nrow(etudiants),
   " lignes) et database/suivi_scolarite.csv (", nrow(suivi), " lignes)."
 )

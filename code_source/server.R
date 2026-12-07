@@ -88,11 +88,13 @@ srv_mode_actif <- function(mode_resultat = NULL) {
   if (!is.null(mode_resultat) && length(mode_resultat) > 0) {
     mode <- as.character(mode_resultat)[1]
     if (!is.na(mode) && nzchar(mode)) {
+      # Les modes mock / import restent explicites pour l'utilisateur.
+      if (grepl("mock|simul|d[ée]mo|import", tolower(mode))) return(mode)
       if (grepl("mysql|connect|base", tolower(mode))) return("MySQL connecté")
       return(mode)
     }
   }
-  "MySQL connecté"
+  "Mock MySQL (250 étudiants)"
 }
 
 # Gère le format de retour de nettoyer_donnees() : $data, $audit, $rejets.
@@ -328,8 +330,8 @@ server <- function(input, output, session) {
 
     shiny::showNotification(
       paste0(
-        "Données fusionnées avec MySQL et préparées — fichier CSV actif : ",
-        donnees$nom_fichier_csv
+        "Données chargées et préparées — source : ", donnees$mode,
+        " — fichier CSV actif : ", donnees$nom_fichier_csv
       ),
       type = "message", duration = 6, session = session
     )
@@ -380,7 +382,7 @@ server <- function(input, output, session) {
     shiny::tagList(
       bslib::layout_column_wrap(
         width = 1 / 3,
-        srv_carte_kpi("Lignes MySQL", srv_format_entier(n_sql), "Table source : profil étudiant", "database"),
+        srv_carte_kpi("Lignes profils", srv_format_entier(n_sql), "MySQL ou mock local (250 étudiants)", "database"),
         srv_carte_kpi(
           "Lignes CSV", srv_format_entier(n_csv),
           paste0("Fichier : ", donnees$nom_fichier_csv), "file-csv"
@@ -393,16 +395,17 @@ server <- function(input, output, session) {
         bslib::card_body(
           shiny::p(
             "La jointure ", shiny::tags$code("inner_join"), " sur ", shiny::tags$code("id_etudiant"),
-            " ne conserve que les étudiants présents simultanément dans MySQL et dans le CSV. ",
-            "Elle évite les valeurs manquantes structurelles et garantit que chaque ligne analysée ",
-            "dispose à la fois du profil de l'étudiant et de ses mesures d'étude et de résultats."
+            " ne conserve que les étudiants présents simultanément dans la base de profils ",
+            "(MySQL ou mock local) et dans le CSV. Elle évite les valeurs manquantes ",
+            "structurelles et garantit que chaque ligne analysée dispose à la fois du profil ",
+            "de l'étudiant et de ses mesures d'étude et de résultats."
           ),
           shiny::tags$ul(
             shiny::tags$li(
               shiny::tags$strong("Fichier CSV actif : "),
               donnees$nom_fichier_csv
             ),
-            shiny::tags$li(sprintf("%d lignes MySQL et %d lignes CSV produisent %d lignes fusionnées.", n_sql, n_csv, n_merged)),
+            shiny::tags$li(sprintf("%d lignes de profils et %d lignes CSV produisent %d lignes fusionnées.", n_sql, n_csv, n_merged)),
             shiny::tags$li(pertes)
           )
         )
