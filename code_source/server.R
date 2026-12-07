@@ -344,7 +344,16 @@ server <- function(input, output, session) {
     charger_pipeline(),
     ignoreInit = TRUE
   )
-  charger_pipeline()
+
+  # Chargement initial automatique. Il doit s'exécuter dans un contexte réactif :
+  # un appel direct à input$ hors observe/reactive lève une erreur Shiny et
+  # ferme la session (aucun résultat affiché).
+  shiny::observeEvent(
+    TRUE,
+    charger_pipeline(),
+    once = TRUE,
+    ignoreInit = FALSE
+  )
 
   # ===========================================================================
   # ONGLET 1 - SOURCES & FUSION
