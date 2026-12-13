@@ -79,8 +79,10 @@ exporter_journal_csv <- function(journal, chemin_fichier = "journal_nettoyage.cs
 #' Fonction principale de nettoyage, validation, filtrage et création de variables dérivées
 #'
 #' @param df_fusion Data frame `donnees_fusionnees` fourni par le Membre 1
-#' @param filieres_connues Vecteur des filières connues autorisées (par défaut :
-#'        c("Génie Informatique", "Génie Industriel"))
+#' @param filieres_connues Vecteur optionnel de filières autorisées. Par défaut
+#'        `NULL` : aucun filtrage n'est appliqué et toutes les filières présentes
+#'        dans la base MySQL sont conservées. Si un vecteur est fourni, seules
+#'        ces filières sont retenues (avec harmonisation de la casse).
 #' @param exclure_presence_nulle Booléen : TRUE pour exclure les lignes où taux_presence == 0
 #' @param exporter_csv Booléen : TRUE pour exporter le CSV nettoyé sur le disque
 #' @param chemin_csv Chemin du fichier CSV nettoyé
@@ -88,7 +90,7 @@ exporter_journal_csv <- function(journal, chemin_fichier = "journal_nettoyage.cs
 #' @param chemin_journal Chemin du fichier CSV du journal d'audit
 #' @return Liste contenant $data, $audit, $rejets et $resume
 nettoyer_donnees <- function(df_fusion,
-                             filieres_connues = c("Génie Informatique", "Génie Industriel"),
+                             filieres_connues = NULL,
                              exclure_presence_nulle = TRUE,
                              exporter_csv = FALSE,
                              chemin_csv = "donnees_nettoyees.csv",
@@ -408,14 +410,16 @@ nettoyer_donnees <- function(df_fusion,
     df[[col]] <- trimws(as.character(df[[col]]))
   }
 
-  # 5a. Garder uniquement les filières connues
+  # 5a. Filtrage optionnel des filières.
+  #     Par défaut (filieres_connues = NULL), toutes les filières issues de
+  #     MySQL sont conservées : aucune nouvelle filière n'est supprimée.
   if (!is.null(filieres_connues) && length(filieres_connues) > 0) {
     filieres_norm_autorisees <- normaliser_texte(filieres_connues)
     filieres_norm_obs <- normaliser_texte(df$filiere)
     idx_match <- match(filieres_norm_obs, filieres_norm_autorisees)
     masque_filiere_connue <- !est_manquant(df$filiere) & !is.na(idx_match)
 
-    # Harmoniser l'orthographe/casse selon le référentiel des filières connues
+    # Harmoniser l'orthographe/casse selon le référentiel fourni
     filiere_avant <- df$filiere[masque_filiere_connue]
     filiere_harmonisee <- filieres_connues[idx_match[masque_filiere_connue]]
     n_filiere_corrigee <- sum(filiere_harmonisee != filiere_avant)
@@ -433,14 +437,23 @@ nettoyer_donnees <- function(df_fusion,
 
     journal <- ajouter_entree_journal(
       journal,
-      etape = "5a. Filtrage filières connues",
+      etape = "5a. Filtrage filières",
       colonne = "filiere",
       anomalies = n_filiere_inconnue,
       action = paste0(
-        "Conservation uniquement des filières connues (",
+        "Conservation des filières autorisées (",
         paste(filieres_connues, collapse = " / "),
         ") ; ", n_filiere_corrigee, " casse/orthographe harmonisée(s)"
       ),
+      restantes = nrow(df)
+    )
+  } else {
+    journal <- ajouter_entree_journal(
+      journal,
+      etape = "5a. Filtrage filières",
+      colonne = "filiere",
+      anomalies = 0L,
+      action = "Filtrage désactivé : toutes les filières présentes dans MySQL sont conservées",
       restantes = nrow(df)
     )
   }

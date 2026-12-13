@@ -61,16 +61,17 @@ ui <- bslib::page_navbar(
         ),
         shiny::div(
           class = "sidebar-note",
-          shiny::tags$strong(shiny::icon("database"), " Sans MySQL"),
+          shiny::tags$strong(shiny::icon("database"), " Connexion MySQL"),
           shiny::tags$p(
             class = "mb-0",
-            "Un mock de 250 étudiants est utilisé automatiquement. ",
-            "Vous pouvez importer votre propre CSV pour l'analyse."
+            "Les profils sont lus dans la table MySQL etudiants. ",
+            "La connexion est stricte : aucun jeu de démonstration n'est utilisé. ",
+            "Importez un CSV de mesures pour lancer la fusion."
           )
         ),
         shiny::fileInput(
           inputId = "fichier_csv_utilisateur",
-          label = "Importer un fichier de suivi (.csv) :",
+          label = "Importer un fichier de mesures (.csv) :",
           accept = c(
             "text/csv",
             "text/comma-separated-values",
@@ -78,7 +79,7 @@ ui <- bslib::page_navbar(
             ".csv"
           ),
           buttonLabel = "Parcourir...",
-          placeholder = "Fichier par défaut (suivi_scolarite.csv)"
+          placeholder = "Aucun fichier importé"
         ),
         shiny::actionButton(
           inputId = "btn_charger_donnees",
@@ -92,12 +93,12 @@ ui <- bslib::page_navbar(
           shiny::tags$strong("Formats de CSV acceptés"),
           shiny::tags$ul(
             shiny::tags$li(
-              shiny::tags$strong("Suivi : "),
+              shiny::tags$strong("Mesures : "),
               "id_etudiant + heures_etude, taux_presence, note_moyenne, resultat."
             ),
             shiny::tags$li(
               shiny::tags$strong("Complet : "),
-              "le suivi + filiere, genre, boursier."
+              "les mesures + filiere, genre, boursier."
             )
           )
         ),
@@ -109,8 +110,8 @@ ui <- bslib::page_navbar(
             shiny::tags$code("inner_join"),
             " sur ",
             shiny::tags$code("id_etudiant"),
-            " conserve uniquement les identifiants présents dans les deux sources. ",
-            "Les identifiants inconnus du mock reçoivent un profil généré automatiquement."
+            " conserve uniquement les identifiants présents à la fois dans MySQL ",
+            "et dans le CSV importé. Aucun profil n'est généré automatiquement."
           )
         )
       ),
@@ -120,7 +121,7 @@ ui <- bslib::page_navbar(
         bslib::navset_card_pill(
           full_screen = TRUE,
           bslib::nav_panel(
-            title = "Profils (MySQL/mock)",
+            title = "Profils (MySQL)",
             DT::DTOutput("table_sql_brute")
           ),
           bslib::nav_panel(
@@ -195,34 +196,35 @@ ui <- bslib::page_navbar(
       sidebar = bslib::sidebar(
         width = 260,
         title = "Filtres d'exploration",
+        shiny::p(
+          class = "sidebar-lead",
+          "Les valeurs proposées sont alimentées dynamiquement par les ",
+          "données distinctes de la base MySQL."
+        ),
         shiny::selectInput(
           inputId = "filtre_filiere",
           label = "Filière",
-          choices = c(
-            "Toutes",
-            "Génie Informatique",
-            "Génie Industriel"
-          ),
+          choices = "Toutes",
           selected = "Toutes"
         ),
         shiny::selectInput(
           inputId = "filtre_genre",
           label = "Genre",
-          choices = c("Tous", "Homme", "Femme"),
+          choices = "Tous",
           selected = "Tous"
         ),
         shiny::selectInput(
           inputId = "filtre_boursier",
           label = "Statut boursier",
-          choices = c("Tous", "Oui", "Non"),
+          choices = "Tous",
           selected = "Tous"
         ),
         shiny::sliderInput(
           inputId = "filtre_heures",
           label = "Heures d'étude / semaine",
           min = 0,
-          max = 30,
-          value = c(0, 30),
+          max = 80,
+          value = c(0, 80),
           step = 1
         ),
         shiny::actionButton(

@@ -34,14 +34,17 @@ invisible(lapply(packages_requis, function(pkg) {
 }))
 
 # --- 2. Configuration de la base de données MySQL ---------------------------
-# Les valeurs proviennent du fichier .Renviron (non versionné).
+# Les valeurs proviennent exclusivement du fichier .Renviron (non versionné)
+# ou de l'environnement d'exécution. Aucune valeur de repli n'est codée en dur :
+# une configuration incomplète est signalée explicitement au moment de la
+# connexion par R/01_collecte_fusion.R.
 
 db_config <- list(
-  host     = Sys.getenv("DB_HOST", unset = "127.0.0.1"),
-  port     = as.integer(Sys.getenv("DB_PORT", unset = "3306")),
-  dbname   = Sys.getenv("DB_NAME", unset = "projet_r_etude"),
-  user     = Sys.getenv("DB_USER", unset = "root"),
-  password = Sys.getenv("DB_PASSWORD", unset = "")
+  host     = Sys.getenv("DB_HOST"),
+  port     = Sys.getenv("DB_PORT"),
+  dbname   = Sys.getenv("DB_NAME"),
+  user     = Sys.getenv("DB_USER"),
+  password = Sys.getenv("DB_PASSWORD")
 )
 
 # --- 3. Chargement sécurisé des scripts métier ------------------------------

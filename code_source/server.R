@@ -3,7 +3,7 @@
 # Projet : impact des heures d'étude sur les résultats des étudiants - Groupe 13
 # =============================================================================
 # Rôle unique : orchestrer le routage entre ui.R et les fonctions de R/.
-# Aucun calcul statistique, nettoyage, SQL, mock ni construction de graphique.
+# Aucun calcul statistique, nettoyage, SQL ni construction de graphique.
 # =============================================================================
 
 # --- Helpers de présentation / orchestration ---------------------------------
@@ -72,33 +72,61 @@ srv_extraire_chargement <- function(resultat) {
     fusion <- as.data.frame(resultat, stringsAsFactors = FALSE)
     sql_raw <- csv_raw <- NULL
     mode <- NULL
+    statut <- "ok"
+    message <- NULL
   } else if (is.list(resultat)) {
     fusion <- srv_premier_non_null(resultat$data, resultat$merged, resultat$donnees)
-    if (is.null(fusion)) stop("charger_et_fusionner() n'a pas renvoyé de données.", call. = FALSE)
-    fusion <- as.data.frame(fusion, stringsAsFactors = FALSE)
+    if (!is.null(fusion)) {
+      fusion <- as.data.frame(fusion, stringsAsFactors = FALSE)
+    }
     sql_raw <- srv_normaliser_table(srv_premier_non_null(resultat$sql_raw, resultat$sql))
     csv_raw <- srv_normaliser_table(srv_premier_non_null(resultat$csv_raw, resultat$csv))
     mode <- srv_premier_non_null(resultat$mode, resultat$source)
+    statut <- srv_premier_non_null(resultat$statut, "ok")
+    message <- srv_premier_non_null(resultat$message, NULL)
+    if (is.null(fusion) && is.null(sql_raw)) {
+      stop("charger_et_fusionner() n'a renvoyé ni données fusionnées ni profils MySQL.", call. = FALSE)
+    }
   } else {
     stop("charger_et_fusionner() doit renvoyer un data.frame ou une liste.", call. = FALSE)
   }
 
   if (is.null(sql_raw)) sql_raw <- srv_sous_table(fusion, c("id_etudiant", "filiere", "genre", "boursier"))
   if (is.null(csv_raw)) csv_raw <- srv_sous_table(fusion, c("id_etudiant", "heures_etude", "taux_presence", "note_moyenne", "resultat"))
-  list(sql_raw = sql_raw, csv_raw = csv_raw, merged = fusion, mode = mode)
+  list(
+    sql_raw = sql_raw, csv_raw = csv_raw, merged = fusion,
+    mode = mode, statut = statut, message = message
+  )
 }
 
 srv_mode_actif <- function(mode_resultat = NULL) {
   if (!is.null(mode_resultat) && length(mode_resultat) > 0) {
     mode <- as.character(mode_resultat)[1]
-    if (!is.na(mode) && nzchar(mode)) {
-      # Les modes mock / import restent explicites pour l'utilisateur.
-      if (grepl("mock|simul|d[ée]mo|import", tolower(mode))) return(mode)
-      if (grepl("mysql|connect|base", tolower(mode))) return("MySQL connecté")
-      return(mode)
-    }
+    if (!is.na(mode) && nzchar(mode)) return(mode)
   }
-  "Mock MySQL (250 étudiants)"
+  "En attente"
+}
+
+# Valeurs distinctes triées d'une colonne, sans valeurs manquantes.
+srv_valeurs_distinctes <- function(table, colonne) {
+  if (is.null(table) || !is.data.frame(table) || !colonne %in% names(table)) {
+    return(character(0))
+  }
+  valeurs <- trimws(as.character(table[[colonne]]))
+  valeurs <- valeurs[!is.na(valeurs) & nzchar(valeurs)]
+  sort(unique(valeurs), na.last = NA)
+}
+
+# Met à jour un filtre en conservant la sélection courante si elle existe
+# encore dans les nouvelles valeurs issues de MySQL.
+srv_maj_filtre <- function(session, inputId, valeurs, libelle_tous, actuel = NULL) {
+  choix <- c(libelle_tous, valeurs)
+  selection <- if (!is.null(actuel) && length(actuel) == 1 && actuel %in% choix) {
+    actuel
+  } else {
+    libelle_tous
+  }
+  shiny::updateSelectInput(session, inputId, choices = choix, selected = selection)
 }
 
 # Gère le format de retour de nettoyer_donnees() : $data, $audit, $rejets.
@@ -220,12 +248,13 @@ server <- function(input, output, session) {
   donnees <- shiny::reactiveValues(
     sql_raw = NULL, csv_raw = NULL, merged = NULL, clean = NULL,
     log_exclusions = NULL, regles = NULL, mode = "En attente",
-    nom_fichier_csv = "suivi_scolarite.csv (par défaut)",
+    nom_fichier_csv = "aucun fichier importé",
     statut_chargement = "initial", message_chargement = NULL,
     statut_preparation = "initial", message_preparation = NULL
   )
 
-  # Détermine le CSV à fusionner : fichier importé par l'utilisateur ou défaut.
+  # Détermine le CSV à fusionner : uniquement le fichier importé par
+  # l'utilisateur. Aucun fichier de démonstration n'est utilisé par défaut.
   srv_chemin_csv <- function() {
     fichier <- input$fichier_csv_utilisateur
     if (!is.null(fichier) && !is.null(fichier$datapath) &&
@@ -239,7 +268,7 @@ server <- function(input, output, session) {
         }
       ))
     }
-    list(chemin = "../database/suivi_scolarite.csv", nom = "suivi_scolarite.csv (par défaut)")
+    list(chemin = NULL, nom = "aucun fichier importé")
   }
 
   # --- Pipeline de chargement, fusion et préparation -------------------------
@@ -287,8 +316,23 @@ server <- function(input, output, session) {
     donnees$csv_raw <- charge$csv_raw
     donnees$merged <- charge$merged
     donnees$mode <- srv_mode_actif(charge$mode)
-    donnees$statut_chargement <- "ok"
-    donnees$message_chargement <- NULL
+    donnees$statut_chargement <- charge$statut
+    donnees$message_chargement <- charge$message
+
+    # MySQL est connecté mais aucun CSV de mesures n'a encore été importé :
+    # l'application reste utilisable et affiche un état d'attente.
+    if (is.null(charge$merged)) {
+      donnees$clean <- NULL
+      donnees$log_exclusions <- NULL
+      donnees$regles <- NULL
+      donnees$statut_preparation <- "attente_csv"
+      donnees$message_preparation <- charge$message
+      shiny::showNotification(
+        paste0("MySQL connecté — ", charge$message),
+        type = "message", duration = 8, session = session
+      )
+      return(invisible(TRUE))
+    }
 
     nom_preparation <- srv_nom_fonction_preparation()
     if (is.null(nom_preparation)) {
@@ -363,11 +407,17 @@ server <- function(input, output, session) {
   # ONGLET 1 - SOURCES & FUSION
   # ===========================================================================
   output$badge_mode_donnees <- shiny::renderUI({
-    if (is.null(donnees$merged)) {
-      libelle <- if (identical(donnees$statut_chargement, "attente")) "En attente R/01" else "En attente de données"
-      return(shiny::tags$span(class = "badge-mode", shiny::icon("hourglass-half"), libelle))
+    if (!is.null(donnees$merged)) {
+      return(shiny::tags$span(class = "badge-mode badge-mysql", shiny::icon("database"), donnees$mode))
     }
-    shiny::tags$span(class = "badge-mode badge-mysql", shiny::icon("database"), donnees$mode)
+    if (!is.null(donnees$sql_raw)) {
+      return(shiny::tags$span(class = "badge-mode badge-mysql", shiny::icon("database"), "MySQL connecté"))
+    }
+    if (identical(donnees$statut_chargement, "erreur")) {
+      return(shiny::tags$span(class = "badge-mode", shiny::icon("triangle-exclamation"), "MySQL indisponible"))
+    }
+    libelle <- if (identical(donnees$statut_chargement, "attente")) "En attente R/01" else "En attente de données"
+    shiny::tags$span(class = "badge-mode", shiny::icon("hourglass-half"), libelle)
   })
 
   output$bilan_jointure <- shiny::renderUI({
@@ -375,6 +425,43 @@ server <- function(input, output, session) {
       if (identical(donnees$statut_chargement, "attente")) return(srv_carte_attente("01_collecte_fusion.R"))
       if (identical(donnees$statut_chargement, "erreur")) {
         return(srv_carte_info("Chargement impossible", donnees$message_chargement, "triangle-exclamation"))
+      }
+      if (identical(donnees$statut_chargement, "attente_csv") || !is.null(donnees$sql_raw)) {
+        n_profils <- if (is.null(donnees$sql_raw)) 0L else nrow(donnees$sql_raw)
+        return(shiny::tagList(
+          bslib::layout_column_wrap(
+            width = 1 / 2,
+            srv_carte_kpi(
+              "Profils MySQL", srv_format_entier(n_profils),
+              "Table etudiants lue depuis la base", "database"
+            ),
+            srv_carte_kpi(
+              "Fichier de mesures", "En attente",
+              "Importez un CSV de suivi pour lancer la fusion", "file-csv", "#fd7e14"
+            )
+          ),
+          bslib::card(
+            class = "mt-3",
+            bslib::card_header(shiny::icon("hourglass-half"), "En attente du fichier de mesures"),
+            bslib::card_body(
+              shiny::p(
+                srv_premier_non_null(
+                  donnees$message_chargement,
+                  "La connexion MySQL est établie. Importez un CSV de mesures."
+                )
+              ),
+              shiny::p(
+                class = "mb-0 text-muted",
+                "Le CSV doit contenir ", shiny::tags$code("id_etudiant"),
+                " et les colonnes ", shiny::tags$code("heures_etude"),
+                ", ", shiny::tags$code("taux_presence"), ", ",
+                shiny::tags$code("note_moyenne"), " et ", shiny::tags$code("resultat"),
+                ". Il sera fusionné avec les profils MySQL par ",
+                shiny::tags$code("inner_join"), "."
+              )
+            )
+          )
+        ))
       }
       return(srv_carte_info("Aucune donnée chargée", "Lancez le chargement pour afficher le bilan de la jointure."))
     }
@@ -386,7 +473,10 @@ server <- function(input, output, session) {
     ids_csv <- srv_ids_uniques(donnees$csv_raw)
     n_sql_sans_csv <- length(setdiff(ids_sql, ids_csv))
     n_csv_sans_sql <- length(setdiff(ids_csv, ids_sql))
-    pertes <- if (n_sql_sans_csv + n_csv_sans_sql == 0) {
+    csv_complet_mode <- identical(donnees$statut_chargement, "csv_complet")
+    pertes <- if (csv_complet_mode) {
+      "CSV complet importé : les profils et les mesures proviennent du même fichier, aucune jointure n'est nécessaire."
+    } else if (n_sql_sans_csv + n_csv_sans_sql == 0) {
       "Aucune perte de correspondance : tous les identifiants sont présents dans les deux sources."
     } else {
       sprintf("%d identifiant(s) MySQL et %d identifiant(s) CSV sans correspondance ont été écartés.", n_sql_sans_csv, n_csv_sans_sql)
@@ -395,30 +485,44 @@ server <- function(input, output, session) {
     shiny::tagList(
       bslib::layout_column_wrap(
         width = 1 / 3,
-        srv_carte_kpi("Lignes profils", srv_format_entier(n_sql), "MySQL ou mock local (250 étudiants)", "database"),
+        srv_carte_kpi("Lignes profils", srv_format_entier(n_sql), "Table etudiants MySQL", "database"),
         srv_carte_kpi(
           "Lignes CSV", srv_format_entier(n_csv),
           paste0("Fichier : ", donnees$nom_fichier_csv), "file-csv"
         ),
-        srv_carte_kpi("Lignes après inner_join", srv_format_entier(n_merged), "Identifiants communs conservés", "link", "#198754")
+        srv_carte_kpi(
+          if (csv_complet_mode) "Lignes analysées" else "Lignes après inner_join",
+          srv_format_entier(n_merged),
+          if (csv_complet_mode) "Jeu complet importé" else "Identifiants communs conservés",
+          "link", "#198754"
+        )
       ),
       bslib::card(
         class = "mt-3",
         bslib::card_header(shiny::icon("circle-info"), "Justification de la jointure"),
         bslib::card_body(
           shiny::p(
-            "La jointure ", shiny::tags$code("inner_join"), " sur ", shiny::tags$code("id_etudiant"),
-            " ne conserve que les étudiants présents simultanément dans la base de profils ",
-            "(MySQL ou mock local) et dans le CSV. Elle évite les valeurs manquantes ",
-            "structurelles et garantit que chaque ligne analysée dispose à la fois du profil ",
-            "de l'étudiant et de ses mesures d'étude et de résultats."
+            if (csv_complet_mode) {
+              paste0(
+                "Le fichier importé contient à la fois le profil et les mesures : ",
+                "il est utilisé directement, sans jointure supplémentaire."
+              )
+            } else {
+              paste0(
+                "La jointure inner_join sur id_etudiant ne conserve que les étudiants ",
+                "présents simultanément dans la base de profils MySQL et dans le CSV. ",
+                "Elle évite les valeurs manquantes structurelles et garantit que chaque ",
+                "ligne analysée dispose à la fois du profil de l'étudiant et de ses ",
+                "mesures d'étude et de résultats."
+              )
+            }
           ),
           shiny::tags$ul(
             shiny::tags$li(
               shiny::tags$strong("Fichier CSV actif : "),
               donnees$nom_fichier_csv
             ),
-            shiny::tags$li(sprintf("%d lignes de profils et %d lignes CSV produisent %d lignes fusionnées.", n_sql, n_csv, n_merged)),
+            shiny::tags$li(sprintf("%d lignes de profils MySQL et %d lignes CSV produisent %d lignes analysées.", n_sql, n_csv, n_merged)),
             shiny::tags$li(pertes)
           )
         )
@@ -438,6 +542,13 @@ server <- function(input, output, session) {
       if (identical(donnees$statut_chargement, "attente")) return(srv_carte_attente("01_collecte_fusion.R"))
       if (identical(donnees$statut_chargement, "erreur")) {
         return(srv_carte_info("Chargement impossible", donnees$message_chargement, "triangle-exclamation"))
+      }
+      if (identical(donnees$statut_chargement, "attente_csv")) {
+        return(srv_carte_info(
+          "En attente du fichier de mesures",
+          "MySQL est connecté. Importez un CSV de suivi pour lancer la préparation et le contrôle qualité.",
+          "hourglass-half"
+        ))
       }
       return(srv_carte_info("Préparation en attente", "Chargez les données avant de consulter les indicateurs."))
     }
@@ -500,6 +611,50 @@ server <- function(input, output, session) {
   # ===========================================================================
   # ONGLET 3 - EXPLORATION DESCRIPTIVE
   # ===========================================================================
+  # Bornes du slider d'heures calculées à partir du jeu nettoyé.
+  bornes_heures <- shiny::reactive({
+    df <- donnees$clean
+    if (is.null(df) || !is.data.frame(df) || !"heures_etude" %in% names(df)) {
+      return(c(0, 80))
+    }
+    valeurs <- suppressWarnings(as.numeric(as.character(df$heures_etude)))
+    valeurs <- valeurs[!is.na(valeurs)]
+    if (length(valeurs) == 0) return(c(0, 80))
+    bornes <- range(valeurs)
+    if (bornes[1] == bornes[2]) bornes[2] <- bornes[1] + 1
+    c(floor(bornes[1]), ceiling(bornes[2]))
+  })
+
+  # Les choix des filtres proviennent des valeurs distinctes réellement
+  # présentes dans la table MySQL (sql_raw), et non de listes codées en dur.
+  shiny::observeEvent(donnees$sql_raw, {
+    table <- donnees$sql_raw
+    srv_maj_filtre(
+      session, "filtre_filiere",
+      srv_valeurs_distinctes(table, "filiere"), "Toutes",
+      shiny::isolate(input$filtre_filiere)
+    )
+    srv_maj_filtre(
+      session, "filtre_genre",
+      srv_valeurs_distinctes(table, "genre"), "Tous",
+      shiny::isolate(input$filtre_genre)
+    )
+    srv_maj_filtre(
+      session, "filtre_boursier",
+      srv_valeurs_distinctes(table, "boursier"), "Tous",
+      shiny::isolate(input$filtre_boursier)
+    )
+  }, ignoreNULL = TRUE)
+
+  # Le slider s'adapte aux heures réellement observées dans les données.
+  shiny::observeEvent(donnees$clean, {
+    bornes <- bornes_heures()
+    shiny::updateSliderInput(
+      session, "filtre_heures",
+      min = bornes[1], max = bornes[2], value = bornes
+    )
+  }, ignoreNULL = TRUE, ignoreInit = TRUE)
+
   data_filtree <- shiny::reactive({
     df <- donnees$clean
     if (is.null(df) || !is.data.frame(df)) return(NULL)
@@ -529,15 +684,35 @@ server <- function(input, output, session) {
   })
 
   shiny::observeEvent(input$btn_reset_filtres, {
-    shiny::updateSelectInput(session, "filtre_filiere", selected = "Toutes")
-    shiny::updateSelectInput(session, "filtre_genre", selected = "Tous")
-    shiny::updateSelectInput(session, "filtre_boursier", selected = "Tous")
-    shiny::updateSliderInput(session, "filtre_heures", value = c(0, 30))
+    srv_maj_filtre(
+      session, "filtre_filiere",
+      srv_valeurs_distinctes(donnees$sql_raw, "filiere"), "Toutes"
+    )
+    srv_maj_filtre(
+      session, "filtre_genre",
+      srv_valeurs_distinctes(donnees$sql_raw, "genre"), "Tous"
+    )
+    srv_maj_filtre(
+      session, "filtre_boursier",
+      srv_valeurs_distinctes(donnees$sql_raw, "boursier"), "Tous"
+    )
+    bornes <- bornes_heures()
+    shiny::updateSliderInput(
+      session, "filtre_heures",
+      min = bornes[1], max = bornes[2], value = bornes
+    )
   })
 
   output$kpi_descriptifs <- shiny::renderUI({
     if (is.null(donnees$clean)) {
       if (identical(donnees$statut_preparation, "attente")) return(srv_carte_attente("02_preparation.R"))
+      if (identical(donnees$statut_chargement, "attente_csv")) {
+        return(srv_carte_info(
+          "En attente du fichier de mesures",
+          "MySQL est connecté. Importez un CSV de suivi pour afficher l'exploration descriptive.",
+          "hourglass-half"
+        ))
+      }
       return(srv_carte_info("Données non disponibles", "Le jeu de données nettoyé doit être disponible avant l'exploration descriptive."))
     }
     if (!srv_fonction_disponible("calculer_indicateurs")) return(srv_carte_attente("03_descriptif.R"))
