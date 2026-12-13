@@ -35,8 +35,9 @@ ci1_info_groupe13_2027_2026/
 ├── data/
 │   └── sources.txt                   # Documentation des sources de données
 ├── database/
-│   ├── enquete_sommeil.csv           # Fichier de données présent dans le dépôt
-│   └── init_db.sql                   # Script d'initialisation MySQL
+│   ├── 01_schema.sql                 # Schéma MySQL (base + table etudiants)
+│   ├── 02_seed.sql                   # Données de test initiales
+│   └── enquete_sommeil.csv           # Fichier de données présent dans le dépôt
 ├── docs/
 │   ├── fiche_cadrage.md              # Fiche de cadrage du projet
 │   └── rapport_projet_groupe13.Rmd   # Rapport de projet
@@ -95,8 +96,13 @@ Aucune valeur de repli n'est codée en dur dans les scripts R : les cinq
 variables sont lues via `Sys.getenv()`. Une variable manquante ou une connexion
 impossible provoque un arrêt explicite avec un message clair, sans bascule vers
 un jeu de démonstration. Redémarrez la session R/RStudio après toute
-modification du fichier. Le script `database/init_db.sql` permet d'initialiser
-la base.
+modification du fichier.
+
+Les scripts `database/01_schema.sql` (structure) et `database/02_seed.sql`
+(données de test) initialisent automatiquement la base au premier démarrage
+d'un conteneur Docker lorsque le dossier `database/` est monté dans
+`/docker-entrypoint-initdb.d/`. Le détail des données de test et la procédure
+d'import d'un CSV sont documentés en tête de `02_seed.sql`.
 
 ### 3.2 Importer le CSV de mesures
 
