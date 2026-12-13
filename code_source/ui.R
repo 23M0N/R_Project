@@ -73,7 +73,8 @@ ui <- bslib::page_navbar(
           label = "Importer un fichier de suivi (.csv) :",
           accept = c(
             "text/csv",
-            "text/comma-separated-values,text/plain",
+            "text/comma-separated-values",
+            "text/plain",
             ".csv"
           ),
           buttonLabel = "Parcourir...",

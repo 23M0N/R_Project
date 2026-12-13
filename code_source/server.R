@@ -33,6 +33,10 @@ srv_format_valeur <- function(x) {
   x <- x[[1]]
   if (is.numeric(x)) {
     if (is.na(x)) return("—")
+    # Les effectifs (243) restent des entiers : pas de ",00" sur les cartes KPI.
+    if (abs(x - round(x)) < 1e-9) {
+      return(format(round(x), big.mark = " ", scientific = FALSE, trim = TRUE))
+    }
     return(formatC(x, format = "f", digits = 2, decimal.mark = ","))
   }
   x <- as.character(x)
@@ -550,9 +554,9 @@ server <- function(input, output, session) {
 
     specifications <- list(
       list(noms = c("n_etudiants", "effectif", "n"), titre = "Étudiants analysés", icone = "users", accent = "#2c7fb8"),
-      list(noms = c("heures_etude_moyennes", "heures_etude_moyenne", "moyenne_heures_etude", "moyenne_heures"), titre = "Heures d'étude moyennes", icone = "clock", accent = "#6f42c1"),
-      list(noms = c("note_moyenne_globale", "note_moyenne", "moyenne_note"), titre = "Note moyenne", icone = "graduation-cap", accent = "#198754"),
-      list(noms = c("taux_reussite", "taux_reussite_pct", "taux_succes"), titre = "Taux de réussite", icone = "chart-line", accent = "#fd7e14"),
+      list(noms = c("heures_etude_moyennes", "heures_etude_moyenne", "moyenne_heures_etude", "moyenne_heures"), titre = "Heures d'étude moyennes", icone = "clock", accent = "#6f42c1", suffixe = " h"),
+      list(noms = c("note_moyenne_globale", "note_moyenne", "moyenne_note"), titre = "Note moyenne", icone = "graduation-cap", accent = "#198754", suffixe = " /20"),
+      list(noms = c("taux_reussite", "taux_reussite_pct", "taux_succes"), titre = "Taux de réussite", icone = "chart-line", accent = "#fd7e14", suffixe = " %"),
       list(noms = c("correlation_heures_note", "correlation", "cor"), titre = "Corrélation heures / note", icone = "link", accent = "#dc3545")
     )
 
@@ -560,8 +564,9 @@ server <- function(input, output, session) {
     for (specification in specifications) {
       valeur <- srv_valeur_indicateur(resultat, specification$noms)
       if (!is.null(valeur)) {
+        suffixe <- srv_premier_non_null(specification$suffixe, "")
         cartes[[length(cartes) + 1]] <- srv_carte_kpi(
-          specification$titre, srv_format_valeur(valeur), NULL,
+          specification$titre, paste0(srv_format_valeur(valeur), suffixe), NULL,
           specification$icone, specification$accent
         )
       }
@@ -731,13 +736,21 @@ server <- function(input, output, session) {
       ))
     }
 
+    seuil_utilise <- suppressWarnings(as.numeric(
+      srv_premier_non_null(input$seuil_alpha, 0.05)
+    ))
+    if (is.na(seuil_utilise) || seuil_utilise <= 0 || seuil_utilise >= 1) seuil_utilise <- 0.05
+    libelle_ic <- paste0(
+      "IC ", format(round(100 * (1 - seuil_utilise)), trim = TRUE), " % : "
+    )
+
     bslib::card(
       class = if (isTRUE(res$rejet_h0)) "decision-rejet" else "decision-non-rejet",
       bslib::card_header(shiny::icon("gavel"), "Décision statistique"),
       bslib::card_body(
         shiny::p(shiny::strong("Statistique : "), formater_champ(res$statistique)),
         shiny::p(shiny::strong("p-value : "), formater_p(res$p_value)),
-        shiny::p(shiny::strong("IC 95 % : "), formater_champ(res$ic_95)),
+        shiny::p(shiny::strong(libelle_ic), formater_champ(res$ic_95)),
         shiny::p(shiny::strong("Décision : "), formater_champ(res$decision)),
         shiny::p(class = "mb-0", shiny::strong("Interprétation : "), formater_champ(res$interpretation))
       )

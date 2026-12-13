@@ -23,13 +23,22 @@ exporter_csv_propre <- function(data, file) {
     dir.create(dossier, recursive = TRUE, showWarnings = FALSE)
   }
 
+  # On écrit d'abord dans un fichier temporaire puis on préfixe le BOM UTF-8 :
+  # sans lui, Excel (Windows) lit le fichier en ANSI et casse les accents.
+  temporaire <- tempfile(fileext = ".csv")
+  on.exit(unlink(temporaire), add = TRUE)
   utils::write.csv2(
     data,
-    file = file,
+    file = temporaire,
     row.names = FALSE,
     fileEncoding = "UTF-8",
     na = ""
   )
+
+  octets <- readBin(temporaire, "raw", file.info(temporaire)$size)
+  connexion <- file(file, open = "wb")
+  writeBin(c(as.raw(c(0xEF, 0xBB, 0xBF)), octets), connexion)
+  close(connexion)
 
   invisible(file)
 }

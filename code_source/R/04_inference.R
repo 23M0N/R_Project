@@ -203,7 +203,7 @@
     question = "La note moyenne varie-t-elle selon le niveau d'étude hebdomadaire ?",
     h0 = "Les notes moyennes sont identiques dans tous les niveaux d'étude.",
     h1 = "Au moins un niveau d'étude présente une note moyenne différente.",
-    methode = "ANOVA à un facteur (F de Fisher), bilatérale.",
+    methode = "ANOVA à un facteur (F de Fisher).",
     conditions_ok = nlevels(df$groupe) >= 2 && all(effectifs >= 2),
     detail_conditions = detail,
     statistique = statistique,
@@ -262,7 +262,10 @@
     "Table de contingence ", nrow(tableau), " x ", ncol(tableau),
     ". ",
     if (simulé) {
-      "Certains effectifs théoriques sont < 5 : p-value simulée (B = 2000)."
+      paste0(
+        "Certains effectifs théoriques sont < 5 : p-value simulée (B = 2000), ",
+        "correction appliquée : le test reste valide."
+      )
     } else {
       "Tous les effectifs théoriques sont ≥ 5 : conditions respectées."
     }
