@@ -611,10 +611,15 @@ server <- function(input, output, session) {
       "Aucune donnée ne correspond aux filtres sélectionnés."
     ))
     objet <- tryCatch(generer_graphique_descriptif(df, type), error = function(e) e)
-    shiny::validate(shiny::need(
-      !inherits(objet, "error"),
-      paste("Graphique indisponible :", conditionMessage(objet))
-    ))
+    # shiny::need() evalue son message avant de tester la condition (shiny >= 1.4) :
+    # conditionMessage() ne doit donc etre appele que sur une vraie erreur, sinon
+    # il est applique au ggplot et leve une erreur de methode S3/S7.
+    if (inherits(objet, "error")) {
+      shiny::validate(shiny::need(
+        FALSE,
+        paste("Graphique indisponible :", conditionMessage(objet))
+      ))
+    }
     graphique <- srv_convertir_graphique(objet)
     shiny::validate(shiny::need(
       !is.null(graphique),
