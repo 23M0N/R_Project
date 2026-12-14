@@ -15,8 +15,15 @@ via des exports CSV/PNG et un rapport R Markdown automatisé.
 
 ```text
 ci1_info_groupe13_2027_2026/
+├── .env                              # Secrets Docker locaux (non versionné)
+├── .env.example                      # Modèle de configuration Docker
 ├── .Renviron                         # Configuration MySQL locale (non versionnée)
+├── .dockerignore                     # Fichiers exclus du build Docker
+├── .gitattributes                    # Fins de ligne LF pour Docker/Linux
 ├── .gitignore
+├── Dockerfile                        # Image de l'application R Shiny
+├── docker-compose.yml                # Stack MySQL 8.0 + Shiny
+├── entrypoint.sh                     # Injection des DB_* dans /home/shiny/.Renviron
 ├── README.md
 ├── code_source/
 │   ├── global.R                      # Packages, configuration MySQL, source() des modules
@@ -36,7 +43,7 @@ ci1_info_groupe13_2027_2026/
 │   └── sources.txt                   # Documentation des sources de données
 ├── database/
 │   ├── 01_schema.sql                 # Schéma MySQL (base + table etudiants)
-│   ├── 02_seed.sql                   # Données de test initiales
+│   ├── 02_seed.sql                   # 300 profils de test initiaux
 │   └── enquete_sommeil.csv           # Fichier de données présent dans le dépôt
 ├── docs/
 │   ├── fiche_cadrage.md              # Fiche de cadrage du projet
@@ -52,7 +59,19 @@ ci1_info_groupe13_2027_2026/
 
 ## 2. Prérequis
 
-### R et outils
+### Avec Docker (recommandé)
+
+- **Docker Desktop** avec Docker Compose v2 :
+  ```bash
+  docker compose version
+  ```
+- Aucun R, MySQL, Pandoc ou LaTeX n'est à installer sur la machine : l'image
+  `rocker/shiny:4.4.1` et le `Dockerfile` installent R, Shiny Server, Pandoc,
+  LaTeX et les packages R nécessaires.
+- Une connexion Internet est nécessaire au premier build (téléchargement de
+  l'image de base, des paquets système et des packages R).
+
+### Sans Docker (développement local)
 
 - **R >= 4.1** (le code utilise la syntaxe R moderne).
 - **RStudio** recommandé, mais l'application fonctionne aussi en ligne de commande.
@@ -64,15 +83,13 @@ ci1_info_groupe13_2027_2026/
   install.packages("tinytex")
   tinytex::install_tinytex()
   ```
-
-### Packages R
-
-```r
-install.packages(c(
-  "shiny", "bslib", "DBI", "RMariaDB", "dplyr", "tidyr", "ggplot2",
-  "plotly", "DT", "rstatix", "broom", "rmarkdown"
-))
-```
+- Packages R :
+  ```r
+  install.packages(c(
+    "shiny", "bslib", "DBI", "RMariaDB", "dplyr", "tidyr", "ggplot2",
+    "plotly", "DT", "rstatix", "broom", "rmarkdown", "knitr", "base64enc"
+  ))
+  ```
 
 ---
 
@@ -80,9 +97,51 @@ install.packages(c(
 
 ### 3.1 Configuration MySQL (obligatoire)
 
-La configuration est lue exclusivement depuis le fichier `.Renviron` à la racine
-du projet (non versionné) ou depuis l'environnement d'exécution. Créez-le ou
-complétez-le avec :
+Aucune valeur de repli n'est codée en dur dans les scripts R : les cinq
+variables sont lues via `Sys.getenv()`. Une variable manquante ou une connexion
+impossible provoque un arrêt explicite avec un message clair, sans bascule vers
+un jeu de démonstration.
+
+#### Avec Docker
+
+La configuration est centralisée dans le fichier `.env` à la racine du projet
+(non versionné). Copiez le modèle puis adaptez les mots de passe :
+
+```bash
+cp .env.example .env
+# PowerShell : Copy-Item .env.example .env
+```
+
+```ini
+DB_HOST=db
+DB_PORT=3306
+DB_NAME=projet_r_etude
+DB_USER=groupe13
+DB_PASSWORD=votre_mot_de_passe
+MYSQL_ROOT_PASSWORD=votre_mot_de_passe_root
+```
+
+Le service `db` utilise `DB_NAME`, `DB_USER` et `DB_PASSWORD` pour créer
+automatiquement la base et le compte applicatif au premier démarrage.
+`MYSQL_ROOT_PASSWORD` ne sert qu'à l'administration du serveur MySQL.
+
+> Ne versionnez jamais `.env` : il est ignoré par Git et par le contexte de
+> build Docker. Le fichier `.env.example` ne contient que des placeholders.
+
+`DB_HOST=db` correspond au nom du service MySQL défini dans
+`docker-compose.yml`. À chaque démarrage, `entrypoint.sh` recopie ces variables
+dans `/home/shiny/.Renviron` : l'utilisateur `shiny` et le processus R les
+retrouvent donc avec `Sys.getenv()`, exactement comme en local.
+
+Le service MySQL monte `./database` dans `/docker-entrypoint-initdb.d/` :
+`01_schema.sql` crée la base et la table `etudiants`, puis `02_seed.sql`
+insère les 300 profils de test. Ces scripts ne s'exécutent qu'au premier
+démarrage, lorsque le volume `mysql_data` est vide.
+
+#### Sans Docker
+
+La configuration est lue depuis `.Renviron` à la racine du projet (non
+versionné) ou depuis l'environnement d'exécution. Créez-le ou complétez-le avec :
 
 ```ini
 DB_HOST=adresse_du_serveur_mysql
@@ -92,17 +151,7 @@ DB_USER=votre_utilisateur
 DB_PASSWORD=votre_mot_de_passe
 ```
 
-Aucune valeur de repli n'est codée en dur dans les scripts R : les cinq
-variables sont lues via `Sys.getenv()`. Une variable manquante ou une connexion
-impossible provoque un arrêt explicite avec un message clair, sans bascule vers
-un jeu de démonstration. Redémarrez la session R/RStudio après toute
-modification du fichier.
-
-Les scripts `database/01_schema.sql` (structure) et `database/02_seed.sql`
-(données de test) initialisent automatiquement la base au premier démarrage
-d'un conteneur Docker lorsque le dossier `database/` est monté dans
-`/docker-entrypoint-initdb.d/`. Le détail des données de test et la procédure
-d'import d'un CSV sont documentés en tête de `02_seed.sql`.
+Redémarrez la session R/RStudio après toute modification du fichier.
 
 ### 3.2 Importer le CSV de mesures
 
@@ -124,6 +173,86 @@ le statut « MySQL connecté » et un état d'attente dans l'onglet
 ---
 
 ## 4. Lancement de l'application
+
+### 4.1 Avec Docker (recommandé)
+
+1. Créer le fichier `.env` à partir du modèle et adapter les mots de passe :
+   ```bash
+   cp .env.example .env
+   # PowerShell : Copy-Item .env.example .env
+   ```
+2. Construire et démarrer la stack :
+   ```bash
+   docker compose up -d --build
+   ```
+3. Suivre l'initialisation :
+   ```bash
+   docker compose logs -f db app
+   ```
+   Le service `app` ne démarre qu'après le healthcheck de `db`. Ce healthcheck
+   vérifie que MySQL répond **et** que la table `etudiants` contient des lignes.
+   Au premier démarrage, MySQL exécute `01_schema.sql` puis `02_seed.sql`
+   (300 profils de test).
+4. Ouvrir l'application : <http://localhost:3838>.
+5. Vérifier le nombre de profils dans la base (facultatif) :
+   ```bash
+   docker compose exec db sh -c 'mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" -D "$MYSQL_DATABASE" -e "SELECT COUNT(*) AS nb_etudiants FROM etudiants;"'
+   ```
+6. Arrêter la stack :
+   ```bash
+   docker compose down
+   ```
+
+> Si le port `3838` est déjà utilisé sur la machine, modifiez la ligne
+> `ports: - "3838:3838"` dans `docker-compose.yml` (par exemple `"3839:3838"`).
+
+#### Importer le fichier CSV de mesures depuis l'interface web
+
+1. Ouvrir <http://localhost:3838>.
+2. Aller dans l'onglet **« Sources & Intégration »**.
+3. Cliquer sur **« Parcourir... »** à côté de
+   **« Importer un fichier de mesures (.csv) »**, puis sélectionner le fichier.
+4. Cliquer sur **« Charger / fusionner »**. La sélection du fichier déclenche
+   également le chargement automatique.
+5. Vérifier que le badge affiche **« MySQL connecté »** et que les KPI de
+   fusion apparaissent.
+
+Le fichier doit contenir `id_etudiant` et les mesures `heures_etude`,
+`taux_presence`, `note_moyenne`, `resultat`. Un CSV complet contenant aussi
+`filiere`, `genre` et `boursier` est également accepté. Les identifiants sont
+normalisés en majuscules et doivent correspondre à ceux de la table MySQL
+(`ETU001` à `ETU300` pour le jeu de test).
+
+> Le seed ne contient que les **profils** des étudiants. Aucun CSV de mesures
+> n'est fourni par défaut : c'est l'import depuis l'interface qui fournit les
+> heures d'étude, la présence, les notes et le résultat.
+
+#### Réinitialiser la base après modification de `02_seed.sql`
+
+Les scripts d'initialisation ne s'exécutent que sur un volume MySQL vide. Après
+avoir modifié `database/02_seed.sql` (ou `01_schema.sql`), il faut supprimer le
+volume puis relancer :
+
+```bash
+docker compose down -v
+docker compose up -d --build
+```
+
+> Attention : `docker compose down -v` supprime définitivement le volume
+> `mysql_data` et toutes les données MySQL. Les scripts SQL sont ensuite rejoués
+> au démarrage.
+
+#### Vérifier la configuration Docker Compose
+
+```bash
+docker compose config
+```
+
+Cette commande valide et affiche la configuration interpolée (services,
+variables d'environnement, volumes, healthcheck et dépendances) sans démarrer
+les conteneurs.
+
+### 4.2 Sans Docker (développement local)
 
 Depuis la racine du projet :
 
@@ -159,7 +288,8 @@ shiny::runApp()
 4. **Inférence Statistique** : comparaison de moyennes, ANOVA, test du Khi-2,
    régression linéaire, vérification des conditions et interprétation.
 5. **Restitution & Exports** : téléchargement du jeu nettoyé en CSV, export d'un
-   graphique en PNG haute résolution et génération d'un rapport HTML ou PDF.
+   graphique en PNG haute résolution et génération d'un rapport HTML ou PDF
+   (Pandoc et LaTeX sont inclus dans l'image Docker).
 
 ---
 

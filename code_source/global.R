@@ -11,7 +11,7 @@
 
 packages_requis <- c(
   "shiny", "bslib", "DBI", "RMariaDB", "dplyr", "tidyr", "ggplot2",
-  "plotly", "DT", "rstatix", "broom", "rmarkdown"
+  "plotly", "DT", "rstatix", "broom", "rmarkdown", "base64enc"
 )
 
 packages_absents <- packages_requis[

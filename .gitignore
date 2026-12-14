@@ -8,6 +8,11 @@
 .Rproj.user/
 .Renviron
 
+# Configuration Docker locale (secrets)
+.env
+.env.*
+!.env.example
+
 # Déploiement Shiny
 rsconnect/
 

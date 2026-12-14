@@ -1,0 +1,29 @@
+# =============================================================================
+# Fichiers exclus du contexte de build Docker de l'application Shiny
+# =============================================================================
+
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+.Renviron
+.Rhistory
+.RData
+.Rproj.user/
+
+# Historique Git et documentation non nécessaire à l'image
+.git
+.gitignore
+.github/
+README.md
+docs/
+rapport_et_presentation/
+data/
+database/
+
+# Artefacts générés
+*.html
+*.pdf
+*.log
+Thumbs.db
+.DS_Store

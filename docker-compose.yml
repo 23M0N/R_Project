@@ -1,0 +1,65 @@
+# =============================================================================
+# Stack Docker - MySQL 8.0 + application R Shiny
+# Lancement : docker compose up -d --build
+# =============================================================================
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      TZ: Europe/Paris
+    volumes:
+      # Les scripts 01_schema.sql et 02_seed.sql sont exécutés par ordre
+      # alphabétique au premier démarrage, sur un volume mysql_data vide.
+      - ./database:/docker-entrypoint-initdb.d:ro
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # Vérifie que le serveur répond ET que la table etudiants est peuplée.
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h localhost -u root --silent
+          && MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysql -h localhost -u root
+          -D $${MYSQL_DATABASE} -Nse 'SELECT COUNT(*) FROM etudiants' | grep -q '^[1-9]'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - studypulse
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: studypulse-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      TZ: Europe/Paris
+    ports:
+      - "3838:3838"
+    networks:
+      - studypulse
+
+volumes:
+  mysql_data:
+
+networks:
+  studypulse:
+    driver: bridge
