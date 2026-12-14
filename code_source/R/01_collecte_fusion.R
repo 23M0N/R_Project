@@ -258,6 +258,8 @@ normaliser_cle <- function(x) {
 #' Un CSV peut être soit un simple fichier de mesures, soit un jeu complet
 #' (profil + mesures). Dans le premier cas, la fusion se fait par `inner_join`
 #' sur `id_etudiant` ; dans le second, le CSV constitue le jeu analysé.
+#' Le CSV peut être brut : les doublons et autres anomalies sont conservés à ce
+#' stade, puis supprimés et journalisés par `nettoyer_donnees()`.
 #'
 #' @param db_config Liste de configuration MySQL (host, port, dbname, user,
 #'   password) fournie par global.R. Si NULL, les variables d'environnement
@@ -315,21 +317,16 @@ charger_et_fusionner <- function(db_config = NULL, chemin_csv = NULL) {
 
   # 3a. Cas d'un CSV complet (profil + mesures) : il constitue à lui seul le
   #     jeu de données analysé. La connexion MySQL a déjà été validée ci-dessus.
+  #     Les doublons sont volontairement conservés ici : le nettoyage
+  #     (02_preparation.R) les supprime et les journalise.
   if (csv_complet(donnees_csv)) {
     donnees_csv$id_etudiant <- normaliser_cle(donnees_csv$id_etudiant)
-    if (anyDuplicated(donnees_csv$id_etudiant)) {
-      stop(
-        "Des doublons ont été détectés sur 'id_etudiant' dans le fichier CSV.",
-        call. = FALSE
-      )
-    }
-
     donnees_completes <- as.data.frame(donnees_csv, stringsAsFactors = FALSE)
     return(list(
       data    = donnees_completes,
       merged  = donnees_completes,
       sql_raw = donnees_mysql,
-      csv_raw = donnees_completes[, c("id_etudiant", colonnes_mesure), drop = FALSE],
+      csv_raw = donnees_completes,
       mode    = "MySQL connecté — CSV complet importé",
       statut  = "csv_complet",
       message = NULL
@@ -347,21 +344,18 @@ charger_et_fusionner <- function(db_config = NULL, chemin_csv = NULL) {
     )
   }
 
-  # 4. Contrôles de qualité sur la clé avant fusion.
+  # 4. Normalisation de la clé avant fusion. Les doublons éventuels sont
+  #    conservés : ils seront supprimés par nettoyer_donnees() après validation
+  #    des mesures. Cela permet de garder la première ligne réellement valide.
   donnees_csv$id_etudiant <- normaliser_cle(donnees_csv$id_etudiant)
-  if (anyDuplicated(donnees_csv$id_etudiant)) {
-    stop(
-      "Des doublons ont été détectés sur 'id_etudiant' dans le fichier CSV.",
-      call. = FALSE
-    )
-  }
 
-  # 5. Fusion relationnelle stricte (inner_join) sur la clé étudiante.
-  donnees_fusionnees <- dplyr::inner_join(
-    donnees_mysql,
-    donnees_csv,
-    by = "id_etudiant"
-  )
+  # 5. Fusion relationnelle (inner_join) sur la clé étudiante.
+  #    On ne garde que les colonnes utiles de chaque source pour éviter les
+  #    suffixes .x / .y si le CSV contient déjà des colonnes de profil.
+  colonnes_profil_presentes <- intersect(colonnes_profil, names(donnees_mysql))
+  profils <- donnees_mysql[, c("id_etudiant", colonnes_profil_presentes), drop = FALSE]
+  mesures <- donnees_csv[, c("id_etudiant", colonnes_mesure), drop = FALSE]
+  donnees_fusionnees <- dplyr::inner_join(profils, mesures, by = "id_etudiant")
 
   if (nrow(donnees_fusionnees) == 0) {
     stop(

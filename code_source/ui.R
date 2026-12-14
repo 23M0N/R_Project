@@ -99,6 +99,11 @@ ui <- bslib::page_navbar(
             shiny::tags$li(
               shiny::tags$strong("Complet : "),
               "les mesures + filiere, genre, boursier."
+            ),
+            shiny::tags$li(
+              shiny::tags$strong("CSV brut accepté : "),
+              "les doublons et anomalies sont tolérés à l'import puis nettoyés ",
+              "dans l'onglet Préparation & Qualité."
             )
           )
         ),
@@ -111,7 +116,8 @@ ui <- bslib::page_navbar(
             " sur ",
             shiny::tags$code("id_etudiant"),
             " conserve uniquement les identifiants présents à la fois dans MySQL ",
-            "et dans le CSV importé. Aucun profil n'est généré automatiquement."
+            "et dans le CSV importé. Aucun profil n'est généré automatiquement. ",
+            "Les doublons sont conservés pour l'audit puis supprimés lors du nettoyage."
           )
         )
       ),

@@ -143,7 +143,7 @@ nettoyer_donnees <- function(df_fusion,
   )
 
   # ============================================================================
-  # 1. id_etudiant : Manquants, Format incohérent, Doublons
+  # 1. id_etudiant : Manquants, Format incohérent
   # ============================================================================
 
   masque_id_na <- est_manquant(df$id_etudiant)
@@ -190,18 +190,8 @@ nettoyer_donnees <- function(df_fusion,
     restantes = nrow(df)
   )
 
-  masque_doublons <- duplicated(df$id_etudiant)
-  n_doublons <- sum(masque_doublons)
-  rejets <- enregistrer_rejets(rejets, df[masque_doublons, , drop = FALSE], "id_etudiant", "Doublon d'identifiant")
-  df <- df[!masque_doublons, , drop = FALSE]
-  journal <- ajouter_entree_journal(
-    journal,
-    etape = "1d. Doublons",
-    colonne = "id_etudiant",
-    anomalies = n_doublons,
-    action = "Suppression des doublons (1ère occurrence conservée)",
-    restantes = nrow(df)
-  )
+  # Les doublons d'identifiant sont traités à l'étape 5c, après validation des
+  # mesures : on conserve ainsi la première occurrence réellement valide.
 
   # ============================================================================
   # 2. taux_presence : Manquants, Texte inattendu, Hors limites [0, 100]
@@ -488,6 +478,30 @@ nettoyer_donnees <- function(df_fusion,
       restantes = nrow(df)
     )
   }
+
+  # ============================================================================
+  # 5c. Doublons d'identifiant
+  # ============================================================================
+  # Le traitement intervient après la validation des mesures et des profils :
+  # si la première occurrence d'un identifiant est invalide, la suivante peut
+  # être conservée. La première ligne valide est gardée.
+  masque_doublons <- duplicated(df$id_etudiant)
+  n_doublons <- sum(masque_doublons)
+  rejets <- enregistrer_rejets(
+    rejets,
+    df[masque_doublons, , drop = FALSE],
+    "id_etudiant",
+    "Doublon d'identifiant"
+  )
+  df <- df[!masque_doublons, , drop = FALSE]
+  journal <- ajouter_entree_journal(
+    journal,
+    etape = "5c. Doublons",
+    colonne = "id_etudiant",
+    anomalies = n_doublons,
+    action = "Suppression des doublons (1re occurrence valide conservée)",
+    restantes = nrow(df)
+  )
 
   # ============================================================================
   # 6. VARIABLES DÉRIVÉES (mention sur la note et niveau d'assiduité)

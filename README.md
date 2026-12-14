@@ -166,6 +166,12 @@ formats sont acceptés (séparateur `,`, `;` ou tabulation, UTF-8 ou Latin-1) :
   `boursier`. Il est alors utilisé tel quel, après validation de la connexion
   MySQL.
 
+Le CSV peut être importé **brut** : les doublons, espaces, différences de
+casse, valeurs manquantes ou hors bornes sont acceptés. La clé `id_etudiant`
+est normalisée, la fusion est effectuée, puis l'onglet
+**« Préparation & Qualité »** supprime et journalise les anomalies. Pour un
+identifiant présent plusieurs fois, la **première ligne valide** est conservée.
+
 Aucun fichier CSV n'est utilisé par défaut. Sans import, l'application affiche
 le statut « MySQL connecté » et un état d'attente dans l'onglet
 « Sources & Intégration » : elle ne plante pas.
@@ -222,6 +228,11 @@ Le fichier doit contenir `id_etudiant` et les mesures `heures_etude`,
 `filiere`, `genre` et `boursier` est également accepté. Les identifiants sont
 normalisés en majuscules et doivent correspondre à ceux de la table MySQL
 (`ETU001` à `ETU300` pour le jeu de test).
+
+Un fichier non nettoyé est accepté : les doublons et les valeurs invalides ne
+bloquent plus la collecte. Ils sont visibles dans l'onglet
+**« Préparation & Qualité »**, qui conserve la première ligne valide de chaque
+identifiant et documente les lignes rejetées.
 
 > Le seed ne contient que les **profils** des étudiants. Aucun CSV de mesures
 > n'est fourni par défaut : c'est l'import depuis l'interface qui fournit les

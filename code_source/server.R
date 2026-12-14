@@ -471,6 +471,13 @@ server <- function(input, output, session) {
     n_merged <- nrow(donnees$merged)
     ids_sql <- srv_ids_uniques(donnees$sql_raw)
     ids_csv <- srv_ids_uniques(donnees$csv_raw)
+    ids_csv_bruts <- if (is.null(donnees$csv_raw) || !"id_etudiant" %in% names(donnees$csv_raw)) {
+      character(0)
+    } else {
+      trimws(as.character(donnees$csv_raw$id_etudiant))
+    }
+    ids_csv_bruts <- ids_csv_bruts[!is.na(ids_csv_bruts) & nzchar(ids_csv_bruts)]
+    n_doublons_csv <- sum(duplicated(toupper(ids_csv_bruts)))
     n_sql_sans_csv <- length(setdiff(ids_sql, ids_csv))
     n_csv_sans_sql <- length(setdiff(ids_csv, ids_sql))
     csv_complet_mode <- identical(donnees$statut_chargement, "csv_complet")
@@ -491,9 +498,9 @@ server <- function(input, output, session) {
           paste0("Fichier : ", donnees$nom_fichier_csv), "file-csv"
         ),
         srv_carte_kpi(
-          if (csv_complet_mode) "Lignes analysées" else "Lignes après inner_join",
+          if (csv_complet_mode) "Lignes analysées" else "Lignes après fusion",
           srv_format_entier(n_merged),
-          if (csv_complet_mode) "Jeu complet importé" else "Identifiants communs conservés",
+          if (csv_complet_mode) "Jeu complet importé" else "Identifiants communs (avant nettoyage)",
           "link", "#198754"
         )
       ),
@@ -522,8 +529,12 @@ server <- function(input, output, session) {
               shiny::tags$strong("Fichier CSV actif : "),
               donnees$nom_fichier_csv
             ),
-            shiny::tags$li(sprintf("%d lignes de profils MySQL et %d lignes CSV produisent %d lignes analysées.", n_sql, n_csv, n_merged)),
-            shiny::tags$li(pertes)
+            shiny::tags$li(sprintf("%d lignes de profils MySQL et %d lignes CSV produisent %d lignes après fusion.", n_sql, n_csv, n_merged)),
+            shiny::tags$li(pertes),
+            shiny::tags$li(sprintf(
+              "Doublons d'identifiant dans le CSV : %d ; ils sont supprimés et journalisés lors de l'étape de préparation.",
+              n_doublons_csv
+            ))
           )
         )
       )
