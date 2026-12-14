@@ -16,7 +16,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # --- 1. Bibliothèques système ------------------------------------------------
 # - compilation : build-essential, gfortran, pkg-config, cmake
-# - MySQL/MariaDB : libmariadb-dev
+# - MySQL/MariaDB : libmariadb-dev (compilation), libmysqlclient21 (runtime
+#   du binaire RMariaDB installé depuis Posit Package Manager)
 # - paquets R : libssl-dev, libcurl4-openssl-dev, libxml2-dev, libicu-dev,
 #   libnlopt-dev, libpng-dev, libjpeg-dev, libtiff-dev, freetype, fontconfig
 # - rapports : pandoc, LaTeX (HTML et PDF via R Markdown)
@@ -26,6 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       pkg-config \
       cmake \
       libmariadb-dev \
+      libmysqlclient21 \
       libssl-dev \
       libcurl4-openssl-dev \
       libxml2-dev \
