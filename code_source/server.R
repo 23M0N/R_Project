@@ -204,13 +204,21 @@ srv_carte_attente <- function(fichier) {
   )
 }
 
+srv_ligne_inference <- function(libelle, valeur, classe = NULL) {
+  shiny::div(
+    class = paste(c("inference-row", classe), collapse = " "),
+    shiny::span(class = "inference-label", libelle),
+    shiny::span(class = "inference-value", valeur)
+  )
+}
+
 srv_options_dt <- function() {
   list(
     pageLength = 10,
     lengthMenu = list(c(5, 10, 25, 50, -1), c("5", "10", "25", "50", "Tout")),
     searching = TRUE, paging = TRUE, scrollX = TRUE, autoWidth = FALSE, order = list(),
     language = list(
-      search = "Rechercher :", lengthMenu = "Afficher _MENU_ lignes",
+      search = "Rechercher :", lengthMenu = "Lignes par page : _MENU_",
       info = "Affichage de _START_ à _END_ sur _TOTAL_ lignes",
       infoEmpty = "Aucune donnée", zeroRecords = "Aucune ligne à afficher",
       paginate = list(first = "Premier", previous = "Précédent", `next` = "Suivant", last = "Dernier")
@@ -386,7 +394,6 @@ server <- function(input, output, session) {
     invisible(TRUE)
   }
 
-  shiny::observeEvent(input$btn_charger_donnees, charger_pipeline(), ignoreInit = TRUE)
   shiny::observeEvent(
     input$fichier_csv_utilisateur,
     charger_pipeline(),
@@ -428,38 +435,15 @@ server <- function(input, output, session) {
       }
       if (identical(donnees$statut_chargement, "attente_csv") || !is.null(donnees$sql_raw)) {
         n_profils <- if (is.null(donnees$sql_raw)) 0L else nrow(donnees$sql_raw)
-        return(shiny::tagList(
-          bslib::layout_column_wrap(
-            width = 1 / 2,
-            srv_carte_kpi(
-              "Profils MySQL", srv_format_entier(n_profils),
-              "Table etudiants lue depuis la base", "database"
-            ),
-            srv_carte_kpi(
-              "Fichier de mesures", "En attente",
-              "Importez un CSV de suivi pour lancer la fusion", "file-csv", "#fd7e14"
-            )
+        return(bslib::layout_column_wrap(
+          width = 1 / 2,
+          srv_carte_kpi(
+            "Profils MySQL", srv_format_entier(n_profils),
+            "Table etudiants lue depuis la base", "database"
           ),
-          bslib::card(
-            class = "mt-3",
-            bslib::card_header(shiny::icon("hourglass-half"), "En attente du fichier de mesures"),
-            bslib::card_body(
-              shiny::p(
-                srv_premier_non_null(
-                  donnees$message_chargement,
-                  "La connexion MySQL est établie. Importez un CSV de mesures."
-                )
-              ),
-              shiny::p(
-                class = "mb-0 text-muted",
-                "Le CSV doit contenir ", shiny::tags$code("id_etudiant"),
-                " et les colonnes ", shiny::tags$code("heures_etude"),
-                ", ", shiny::tags$code("taux_presence"), ", ",
-                shiny::tags$code("note_moyenne"), " et ", shiny::tags$code("resultat"),
-                ". Il sera fusionné avec les profils MySQL par ",
-                shiny::tags$code("inner_join"), "."
-              )
-            )
+          srv_carte_kpi(
+            "Fichier de mesures", "En attente",
+            "Importez un CSV pour lancer la fusion", "file-csv", "#fd7e14"
           )
         ))
       }
@@ -481,12 +465,23 @@ server <- function(input, output, session) {
     n_sql_sans_csv <- length(setdiff(ids_sql, ids_csv))
     n_csv_sans_sql <- length(setdiff(ids_csv, ids_sql))
     csv_complet_mode <- identical(donnees$statut_chargement, "csv_complet")
-    pertes <- if (csv_complet_mode) {
-      "CSV complet importé : les profils et les mesures proviennent du même fichier, aucune jointure n'est nécessaire."
-    } else if (n_sql_sans_csv + n_csv_sans_sql == 0) {
-      "Aucune perte de correspondance : tous les identifiants sont présents dans les deux sources."
+
+    notes <- character(0)
+    if (csv_complet_mode) {
+      notes <- c(notes, "CSV complet importé : aucune jointure nécessaire.")
+    } else if (n_sql_sans_csv + n_csv_sans_sql > 0) {
+      notes <- c(notes, sprintf(
+        "%d identifiant(s) MySQL et %d identifiant(s) CSV sans correspondance écartés.",
+        n_sql_sans_csv, n_csv_sans_sql
+      ))
     } else {
-      sprintf("%d identifiant(s) MySQL et %d identifiant(s) CSV sans correspondance ont été écartés.", n_sql_sans_csv, n_csv_sans_sql)
+      notes <- c(notes, "Tous les identifiants CSV correspondent à un profil MySQL.")
+    }
+    if (n_doublons_csv > 0) {
+      notes <- c(notes, sprintf(
+        "%d doublon(s) d'identifiant dans le CSV seront nettoyés.",
+        n_doublons_csv
+      ))
     }
 
     shiny::tagList(
@@ -504,39 +499,10 @@ server <- function(input, output, session) {
           "link", "#198754"
         )
       ),
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header(shiny::icon("circle-info"), "Justification de la jointure"),
-        bslib::card_body(
-          shiny::p(
-            if (csv_complet_mode) {
-              paste0(
-                "Le fichier importé contient à la fois le profil et les mesures : ",
-                "il est utilisé directement, sans jointure supplémentaire."
-              )
-            } else {
-              paste0(
-                "La jointure inner_join sur id_etudiant ne conserve que les étudiants ",
-                "présents simultanément dans la base de profils MySQL et dans le CSV. ",
-                "Elle évite les valeurs manquantes structurelles et garantit que chaque ",
-                "ligne analysée dispose à la fois du profil de l'étudiant et de ses ",
-                "mesures d'étude et de résultats."
-              )
-            }
-          ),
-          shiny::tags$ul(
-            shiny::tags$li(
-              shiny::tags$strong("Fichier CSV actif : "),
-              donnees$nom_fichier_csv
-            ),
-            shiny::tags$li(sprintf("%d lignes de profils MySQL et %d lignes CSV produisent %d lignes après fusion.", n_sql, n_csv, n_merged)),
-            shiny::tags$li(pertes),
-            shiny::tags$li(sprintf(
-              "Doublons d'identifiant dans le CSV : %d ; ils sont supprimés et journalisés lors de l'étape de préparation.",
-              n_doublons_csv
-            ))
-          )
-        )
+      shiny::div(
+        class = "join-note",
+        shiny::icon("circle-info"),
+        shiny::span(paste(notes, collapse = " "))
       )
     )
   })
@@ -876,19 +842,19 @@ server <- function(input, output, session) {
     res <- res_inference()
     if (is.null(res)) {
       return(srv_carte_info(
-        "Protocole du test",
-        "Lancez l'analyse pour afficher la question, les hypothèses et la méthode.",
+        "1. Hypothèses",
+        "Lancez l'analyse pour afficher les hypothèses et la méthode.",
         "flask-vial"
       ))
     }
 
     bslib::card(
-      bslib::card_header(shiny::icon("flask-vial"), "Protocole du test"),
+      bslib::card_header(shiny::icon("flask-vial"), "1. Hypothèses"),
       bslib::card_body(
-        shiny::p(shiny::strong("Question : "), formater_champ(res$question)),
-        shiny::p(shiny::strong("H0 : "), formater_champ(res$h0)),
-        shiny::p(shiny::strong("H1 : "), formater_champ(res$h1)),
-        shiny::p(class = "mb-0", shiny::strong("Méthode : "), formater_champ(res$methode))
+        srv_ligne_inference("H0", formater_champ(res$h0)),
+        srv_ligne_inference("H1", formater_champ(res$h1)),
+        srv_ligne_inference("Question", formater_champ(res$question)),
+        srv_ligne_inference("Méthode", formater_champ(res$methode), "last")
       )
     )
   })
@@ -897,17 +863,21 @@ server <- function(input, output, session) {
     res <- res_inference()
     if (is.null(res)) {
       return(srv_carte_info(
-        "Conditions d'application",
-        "Les conditions seront vérifiées par R/04_inference.R après lancement du test.",
+        "2. Conditions d'application",
+        "Les conditions sont vérifiées après lancement du test.",
         "circle-check"
       ))
     }
 
     bslib::card(
       class = if (isFALSE(res$conditions_ok)) "alerte-condition" else NULL,
-      bslib::card_header(shiny::icon("circle-check"), "Conditions d'application"),
+      bslib::card_header(shiny::icon("circle-check"), "2. Conditions d'application"),
       bslib::card_body(
-        shiny::p(class = "mb-0", formater_champ(res$detail_conditions))
+        srv_ligne_inference(
+          "Vérification",
+          formater_champ(res$detail_conditions),
+          "last"
+        )
       )
     )
   })
@@ -916,8 +886,8 @@ server <- function(input, output, session) {
     res <- res_inference()
     if (is.null(res)) {
       return(srv_carte_info(
-        "Décision statistique",
-        "Lancez l'analyse pour afficher la statistique, la p-value et la décision.",
+        "4. Résultat et conclusion",
+        "Lancez l'analyse pour afficher la statistique, la p-value et la conclusion.",
         "gavel"
       ))
     }
@@ -927,18 +897,22 @@ server <- function(input, output, session) {
     ))
     if (is.na(seuil_utilise) || seuil_utilise <= 0 || seuil_utilise >= 1) seuil_utilise <- 0.05
     libelle_ic <- paste0(
-      "IC ", format(round(100 * (1 - seuil_utilise)), trim = TRUE), " % : "
+      "IC ", format(round(100 * (1 - seuil_utilise)), trim = TRUE), " %"
     )
 
     bslib::card(
       class = if (isTRUE(res$rejet_h0)) "decision-rejet" else "decision-non-rejet",
-      bslib::card_header(shiny::icon("gavel"), "Décision statistique"),
+      bslib::card_header(shiny::icon("gavel"), "4. Résultat et conclusion"),
       bslib::card_body(
-        shiny::p(shiny::strong("Statistique : "), formater_champ(res$statistique)),
-        shiny::p(shiny::strong("p-value : "), formater_p(res$p_value)),
-        shiny::p(shiny::strong(libelle_ic), formater_champ(res$ic_95)),
-        shiny::p(shiny::strong("Décision : "), formater_champ(res$decision)),
-        shiny::p(class = "mb-0", shiny::strong("Interprétation : "), formater_champ(res$interpretation))
+        srv_ligne_inference("Statistique", formater_champ(res$statistique)),
+        srv_ligne_inference("p-value", formater_p(res$p_value)),
+        srv_ligne_inference(libelle_ic, formater_champ(res$ic_95)),
+        srv_ligne_inference("Décision", formater_champ(res$decision)),
+        srv_ligne_inference(
+          "Conclusion",
+          formater_champ(res$interpretation),
+          "inference-conclusion last"
+        )
       )
     )
   })

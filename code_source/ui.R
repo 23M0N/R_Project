@@ -6,6 +6,11 @@
 # parfaitement compatible avec server.R.
 # =============================================================================
 
+# Contenu des onglets à hauteur naturelle : la page défile, pas les cartes.
+sp_tab_body <- function(...) {
+  bslib::card_body(..., fillable = FALSE, fill = FALSE)
+}
+
 ui <- bslib::page_navbar(
   title = shiny::tagList(
     shiny::span(class = "brand-mark", shiny::icon("heart-pulse")),
@@ -41,7 +46,7 @@ ui <- bslib::page_navbar(
     ),
     shiny::tags$link(rel = "stylesheet", type = "text/css", href = "style.css")
   ),
-  fillable = TRUE,
+  fillable = FALSE,
 
   # ===========================================================================
   # SOURCES & INTÉGRATION
@@ -50,82 +55,42 @@ ui <- bslib::page_navbar(
     title = "Sources & Intégration",
     icon = shiny::icon("database"),
     bslib::layout_sidebar(
-      fillable = TRUE,
+      fillable = FALSE,
       sidebar = bslib::sidebar(
-        width = 260,
-        title = "Intégration des sources",
+        width = 340,
+        title = "Intégration des données",
         shiny::p(
           class = "sidebar-lead",
-          "Chargez la base de profils puis fusionnez-la avec le fichier CSV ",
-          "de suivi académique."
-        ),
-        shiny::div(
-          class = "sidebar-note",
-          shiny::tags$strong(shiny::icon("database"), " Connexion MySQL"),
-          shiny::tags$p(
-            class = "mb-0",
-            "Les profils sont lus dans la table MySQL etudiants. ",
-            "La connexion est stricte : aucun jeu de démonstration n'est utilisé. ",
-            "Importez un CSV de mesures pour lancer la fusion."
-          )
+          "Profils MySQL + fichier CSV de mesures. Fusion et nettoyage automatiques."
         ),
         shiny::fileInput(
           inputId = "fichier_csv_utilisateur",
-          label = "Importer un fichier de mesures (.csv) :",
+          label = "Fichier CSV de mesures",
           accept = c(
             "text/csv",
             "text/comma-separated-values",
             "text/plain",
             ".csv"
           ),
-          buttonLabel = "Parcourir...",
-          placeholder = "Aucun fichier importé"
-        ),
-        shiny::actionButton(
-          inputId = "btn_charger_donnees",
-          label = "Charger / fusionner",
-          class = "btn-primary w-100",
-          icon = shiny::icon("arrows-rotate")
-        ),
-        shiny::hr(),
-        shiny::div(
-          class = "sidebar-note",
-          shiny::tags$strong("Formats de CSV acceptés"),
-          shiny::tags$ul(
-            shiny::tags$li(
-              shiny::tags$strong("Mesures : "),
-              "id_etudiant + heures_etude, taux_presence, note_moyenne, resultat."
-            ),
-            shiny::tags$li(
-              shiny::tags$strong("Complet : "),
-              "les mesures + filiere, genre, boursier."
-            ),
-            shiny::tags$li(
-              shiny::tags$strong("CSV brut accepté : "),
-              "les doublons et anomalies sont tolérés à l'import puis nettoyés ",
-              "dans l'onglet Préparation & Qualité."
-            )
-          )
+          buttonLabel = "IMPORTER",
+          placeholder = "Aucun fichier sélectionné"
         ),
         shiny::div(
           class = "sidebar-note",
-          shiny::tags$strong("Clé de jointure"),
+          shiny::tags$strong("Colonnes attendues"),
           shiny::tags$p(
-            "La fusion ",
-            shiny::tags$code("inner_join"),
-            " sur ",
-            shiny::tags$code("id_etudiant"),
-            " conserve uniquement les identifiants présents à la fois dans MySQL ",
-            "et dans le CSV importé. Aucun profil n'est généré automatiquement. ",
-            "Les doublons sont conservés pour l'audit puis supprimés lors du nettoyage."
+            class = "mb-0",
+            "id_etudiant, heures_etude, taux_presence, note_moyenne, resultat. ",
+            "Les doublons et anomalies sont nettoyés automatiquement."
           )
         )
       ),
       shiny::div(
-        class = "d-flex flex-column gap-3 h-100",
+        class = "d-flex flex-column gap-3",
         shiny::uiOutput("bilan_jointure"),
         bslib::navset_card_pill(
-          full_screen = TRUE,
+          full_screen = FALSE,
+          wrapper = sp_tab_body,
           bslib::nav_panel(
             title = "Profils (MySQL)",
             DT::DTOutput("table_sql_brute")
@@ -150,30 +115,21 @@ ui <- bslib::page_navbar(
     title = "Qualité des Données",
     icon = shiny::icon("filter"),
     bslib::layout_sidebar(
-      fillable = TRUE,
+      fillable = FALSE,
       sidebar = bslib::sidebar(
-        width = 260,
+        width = 340,
         title = "Contrôle qualité",
         shiny::p(
           class = "sidebar-lead",
-          "Le pipeline applique les règles de nettoyage, documente chaque ",
-          "exclusion et produit le jeu de données exploitable."
-        ),
-        shiny::div(
-          class = "sidebar-note",
-          shiny::tags$strong("Ce que vous trouverez ici"),
-          shiny::tags$ul(
-            shiny::tags$li("Le dictionnaire des règles appliquées."),
-            shiny::tags$li("Le journal détaillé des exclusions."),
-            shiny::tags$li("Un aperçu du jeu nettoyé et enrichi.")
-          )
+          "Règles appliquées, exclusions et jeu de données prêt à l'analyse."
         )
       ),
       shiny::div(
-        class = "d-flex flex-column gap-3 h-100",
+        class = "d-flex flex-column gap-3",
         shiny::uiOutput("kpi_preparation"),
         bslib::navset_card_pill(
-          full_screen = TRUE,
+          full_screen = FALSE,
+          wrapper = sp_tab_body,
           bslib::nav_panel(
             title = "Règles de nettoyage",
             DT::DTOutput("table_regles_nettoyage")
@@ -198,14 +154,13 @@ ui <- bslib::page_navbar(
     title = "Exploration",
     icon = shiny::icon("chart-line"),
     bslib::layout_sidebar(
-      fillable = TRUE,
+      fillable = FALSE,
       sidebar = bslib::sidebar(
-        width = 260,
-        title = "Filtres d'exploration",
+        width = 340,
+        title = "Filtres",
         shiny::p(
           class = "sidebar-lead",
-          "Les valeurs proposées sont alimentées dynamiquement par les ",
-          "données distinctes de la base MySQL."
+          "Affinez les données nettoyées."
         ),
         shiny::selectInput(
           inputId = "filtre_filiere",
@@ -236,30 +191,31 @@ ui <- bslib::page_navbar(
         shiny::actionButton(
           inputId = "btn_reset_filtres",
           label = "Réinitialiser les filtres",
-          class = "btn-outline-secondary btn-sm w-100",
+          class = "btn-outline-secondary w-100",
           icon = shiny::icon("rotate-left")
         )
       ),
       shiny::div(
-        class = "d-flex flex-column gap-3 h-100",
+        class = "d-flex flex-column gap-3",
         shiny::uiOutput("kpi_descriptifs"),
         bslib::navset_card_pill(
-          full_screen = TRUE,
+          full_screen = FALSE,
+          wrapper = sp_tab_body,
           bslib::nav_panel(
             title = "Indicateurs",
             DT::DTOutput("table_indicateurs")
           ),
           bslib::nav_panel(
             title = "Distribution",
-            plotly::plotlyOutput("plot_dist_heures", height = "300px")
+            plotly::plotlyOutput("plot_dist_heures", height = "380px")
           ),
           bslib::nav_panel(
             title = "Notes par niveau",
-            plotly::plotlyOutput("plot_boxplot_notes", height = "300px")
+            plotly::plotlyOutput("plot_boxplot_notes", height = "380px")
           ),
           bslib::nav_panel(
             title = "Nuage de points",
-            plotly::plotlyOutput("plot_scatter_regression", height = "300px")
+            plotly::plotlyOutput("plot_scatter_regression", height = "380px")
           )
         )
       )
@@ -273,10 +229,14 @@ ui <- bslib::page_navbar(
     title = "Inférence Statistique",
     icon = shiny::icon("flask"),
     bslib::layout_sidebar(
-      fillable = TRUE,
+      fillable = FALSE,
       sidebar = bslib::sidebar(
-        width = 260,
+        width = 340,
         title = "Paramètres du test",
+        shiny::p(
+          class = "sidebar-lead",
+          "Choisissez l'analyse et le seuil de significativité."
+        ),
         shiny::selectInput(
           inputId = "choix_analyse_inf",
           label = "Analyse statistique",
@@ -311,29 +271,20 @@ ui <- bslib::page_navbar(
         )
       ),
       shiny::div(
-        class = "inference-grid",
-        shiny::div(
-          class = "inference-col",
-          shiny::uiOutput("carte_protocole_test"),
-          shiny::uiOutput("carte_conditions_test")
-        ),
-        shiny::div(
-          class = "inference-col",
-          shiny::uiOutput("carte_decision_test"),
-          bslib::card(
-            class = "flex-grow-1",
-            bslib::card_header(
-              shiny::icon("chart-line"),
-              "Diagnostic graphique"
-            ),
-            bslib::card_body(
-              plotly::plotlyOutput(
-                "plot_diagnostic_inference",
-                height = "320px"
-              )
+        class = "inference-flow",
+        shiny::uiOutput("carte_protocole_test"),
+        shiny::uiOutput("carte_conditions_test"),
+        bslib::card(
+          class = "inference-graph-card",
+          bslib::card_header(shiny::icon("chart-line"), "3. Graphique"),
+          bslib::card_body(
+            plotly::plotlyOutput(
+              "plot_diagnostic_inference",
+              height = "420px"
             )
           )
-        )
+        ),
+        shiny::uiOutput("carte_decision_test")
       )
     )
   ),
