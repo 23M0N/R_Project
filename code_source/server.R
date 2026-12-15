@@ -204,14 +204,6 @@ srv_carte_attente <- function(fichier) {
   )
 }
 
-srv_ligne_inference <- function(libelle, valeur, classe = NULL) {
-  shiny::div(
-    class = paste(c("inference-row", classe), collapse = " "),
-    shiny::span(class = "inference-label", libelle),
-    shiny::span(class = "inference-value", valeur)
-  )
-}
-
 srv_options_dt <- function() {
   list(
     pageLength = 10,
@@ -792,149 +784,10 @@ server <- function(input, output, session) {
   # ===========================================================================
   # ONGLET 4 - INFÉRENCE STATISTIQUE
   # ===========================================================================
-  formater_champ <- function(x) {
-    if (is.null(x) || length(x) == 0) return("—")
-    if (length(x) == 1) return(srv_format_valeur(x))
-    paste(vapply(x, srv_format_valeur, character(1)), collapse = " ; ")
-  }
-
-  formater_p <- function(x) {
-    if (is.null(x) || length(x) == 0) return("—")
-    valeur <- suppressWarnings(as.numeric(x[[1]]))
-    if (is.na(valeur)) return(srv_format_valeur(x))
-    if (valeur < 0.001) return("< 0,001")
-    formatC(valeur, format = "f", digits = 4, decimal.mark = ",")
-  }
-
-  res_inference <- shiny::eventReactive(
-    input$btn_lancer_inference,
-    {
-      shiny::req(donnees$clean)
-
-      if (!exists("executer_inference", mode = "function")) {
-        shiny::showNotification(
-          "Module R/04_inference.R en attente de livraison",
-          type = "warning", duration = 8, session = session
-        )
-        return(NULL)
-      }
-
-      tryCatch(
-        executer_inference(
-          data = donnees$clean,
-          analyse = input$choix_analyse_inf,
-          alpha = input$seuil_alpha,
-          var_khi2 = input$var_khi2
-        ),
-        error = function(e) {
-          shiny::showNotification(
-            paste("Erreur d'inférence :", conditionMessage(e)),
-            type = "error", duration = 10, session = session
-          )
-          NULL
-        }
-      )
-    },
-    ignoreNULL = FALSE
-  )
-
-  output$carte_protocole_test <- shiny::renderUI({
-    res <- res_inference()
-    if (is.null(res)) {
-      return(srv_carte_info(
-        "1. Hypothèses",
-        "Lancez l'analyse pour afficher les hypothèses et la méthode.",
-        "flask-vial"
-      ))
-    }
-
-    bslib::card(
-      bslib::card_header(shiny::icon("flask-vial"), "1. Hypothèses"),
-      bslib::card_body(
-        srv_ligne_inference("H0", formater_champ(res$h0)),
-        srv_ligne_inference("H1", formater_champ(res$h1)),
-        srv_ligne_inference("Question", formater_champ(res$question)),
-        srv_ligne_inference("Méthode", formater_champ(res$methode), "last")
-      )
-    )
-  })
-
-  output$carte_conditions_test <- shiny::renderUI({
-    res <- res_inference()
-    if (is.null(res)) {
-      return(srv_carte_info(
-        "2. Conditions d'application",
-        "Les conditions sont vérifiées après lancement du test.",
-        "circle-check"
-      ))
-    }
-
-    bslib::card(
-      class = if (isFALSE(res$conditions_ok)) "alerte-condition" else NULL,
-      bslib::card_header(shiny::icon("circle-check"), "2. Conditions d'application"),
-      bslib::card_body(
-        srv_ligne_inference(
-          "Vérification",
-          formater_champ(res$detail_conditions),
-          "last"
-        )
-      )
-    )
-  })
-
-  output$carte_decision_test <- shiny::renderUI({
-    res <- res_inference()
-    if (is.null(res)) {
-      return(srv_carte_info(
-        "4. Résultat et conclusion",
-        "Lancez l'analyse pour afficher la statistique, la p-value et la conclusion.",
-        "gavel"
-      ))
-    }
-
-    seuil_utilise <- suppressWarnings(as.numeric(
-      srv_premier_non_null(input$seuil_alpha, 0.05)
-    ))
-    if (is.na(seuil_utilise) || seuil_utilise <= 0 || seuil_utilise >= 1) seuil_utilise <- 0.05
-    libelle_ic <- paste0(
-      "IC ", format(round(100 * (1 - seuil_utilise)), trim = TRUE), " %"
-    )
-
-    bslib::card(
-      class = if (isTRUE(res$rejet_h0)) "decision-rejet" else "decision-non-rejet",
-      bslib::card_header(shiny::icon("gavel"), "4. Résultat et conclusion"),
-      bslib::card_body(
-        srv_ligne_inference("Statistique", formater_champ(res$statistique)),
-        srv_ligne_inference("p-value", formater_p(res$p_value)),
-        srv_ligne_inference(libelle_ic, formater_champ(res$ic_95)),
-        srv_ligne_inference("Décision", formater_champ(res$decision)),
-        srv_ligne_inference(
-          "Conclusion",
-          formater_champ(res$interpretation),
-          "inference-conclusion last"
-        )
-      )
-    )
-  })
-
-  output$plot_diagnostic_inference <- plotly::renderPlotly({
-    res <- res_inference()
-    shiny::validate(shiny::need(
-      !is.null(res),
-      "Lancez l'analyse pour afficher le diagnostic graphique."
-    ))
-    shiny::validate(shiny::need(
-      !is.null(res$plot),
-      "Aucun graphique de diagnostic fourni par R/04_inference.R."
-    ))
-
-    graphique <- srv_convertir_graphique(res$plot)
-    shiny::validate(shiny::need(
-      !is.null(graphique),
-      "Le graphique doit être de classe plotly ou ggplot."
-    ))
-    graphique
-  })
+  # Toute la logique statistique et la restitution de l'onglet sont déléguées
+  # au module R/04_inference.R. server.R se contente de lui transmettre le jeu
+  # de données joint actif.
+  mod_inference_server("inference", shiny::reactive(donnees$clean))
 
   # ===========================================================================
   # ONGLET 5 - RESTITUTION & EXPORTS

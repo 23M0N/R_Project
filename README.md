@@ -296,8 +296,9 @@ shiny::runApp()
    boursier) alimentés par les valeurs distinctes de MySQL, plage d'heures
    d'étude adaptée aux données ; KPI, tableau d'indicateurs, histogramme,
    boxplot et nuage de points avec tendance.
-4. **Inférence Statistique** : comparaison de moyennes, ANOVA, test du Khi-2,
-   régression linéaire, vérification des conditions et interprétation.
+4. **Inférence Statistique** : corrélation de Spearman (heures d'étude × note),
+   ANOVA à un facteur (note selon l'assiduité) avec contrôle des conditions, et
+   régression linéaire multiple (note ~ heures d'étude + taux de présence).
 5. **Restitution & Exports** : téléchargement du jeu nettoyé en CSV, export d'un
    graphique en PNG haute résolution et génération d'un rapport HTML ou PDF
    (Pandoc et LaTeX sont inclus dans l'image Docker).
@@ -311,7 +312,7 @@ shiny::runApp()
 | **Membre 1 — Nom à compléter** | Collecte et fusion des données | `R/01_collecte_fusion.R`, `database/` | Connexion MySQL, import du CSV, contrôle de la clé `id_etudiant`, inner_join et documentation des pertes. |
 | **Membre 2 — Nom à compléter** | Préparation et qualité | `R/02_preparation.R` | Typage, doublons, valeurs manquantes et aberrantes, règles de nettoyage, variables dérivées, audit et exclusions. |
 | **Membre 3 — Nom à compléter** | Exploration descriptive | `R/03_descriptif.R`, Onglet 3 de `ui.R` | Indicateurs descriptifs, filtres, histogramme, boxplot et nuage de points avec régression. |
-| **Membre 4 — Nom à compléter** | Inférence statistique | `R/04_inference.R` | Choix et exécution des tests, conditions d'application, p-values, intervalles de confiance et décisions. |
+| **Membre 4 — Nom à compléter** | Inférence statistique | `R/04_inference.R` | Corrélation de Spearman, ANOVA à un facteur (Shapiro-Wilk, Fligner-Killeen), régression linéaire multiple, p-values et décisions au seuil de 5 %. |
 | **Membre 5 — Nom à compléter** | Restitution et exports | `R/05_export_rapport.R`, `server.R`, `README.md`, `report_template/` | Orchestration Shiny, exports CSV/PNG, template R Markdown, rapport HTML/PDF et documentation. |
 
 Les noms des membres sont à compléter dans ce tableau ainsi que dans la section

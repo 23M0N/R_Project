@@ -203,12 +203,14 @@ if (donnees_completes) {
 # 4. Synthèse des analyses inférentielles et limites méthodologiques
 
 Les analyses inférentielles sont produites dans l'onglet 4 de l'application par
-le module `R/04_inference.R`. Elles comparent notamment les étudiants admis et
-ajournés, examinent la relation entre heures d'étude et note moyenne, et
-fournissent une statistique de test, une p-value, un intervalle de confiance à
-95 % et une décision au seuil choisi. Les résultats détaillés doivent être
-consultés dans l'application, le rapport automatique ne conservant que la
-synthèse descriptive.
+le module `R/04_inference.R`. Trois analyses sont proposées : la corrélation de
+Spearman entre les heures d'étude et la note, l'ANOVA à un facteur des notes
+selon le niveau d'assiduité (avec vérification de la normalité des résidus et de
+l'homoscédasticité), et la régression linéaire multiple de la note sur les heures
+d'étude et le taux de présence. Chaque analyse affiche ses hypothèses, sa
+statistique de test, sa p-value et sa décision au seuil de 5 %. Les résultats
+détaillés doivent être consultés dans l'application, le rapport automatique ne
+conservant que la synthèse descriptive.
 
 ## Limites méthodologiques
 
@@ -233,5 +235,5 @@ synthèse descriptive.
 | Membre 1 — Nom à compléter | Collecte et fusion des données | `R/01_collecte_fusion.R`, `database/` | Connexion MySQL, import du CSV, contrôle de la clé `id_etudiant`, inner_join et documentation des pertes de correspondance. |
 | Membre 2 — Nom à compléter | Préparation et qualité des données | `R/02_preparation.R` | Typage des variables, gestion des doublons et valeurs manquantes, règles de nettoyage, variables dérivées, audit et journal des exclusions. |
 | Membre 3 — Nom à compléter | Exploration descriptive | `R/03_descriptif.R`, `ui.R` (Onglet 3) | Indicateurs descriptifs, filtres d'exploration, distribution des heures, boxplots et nuage de points avec régression. |
-| Membre 4 — Nom à compléter | Inférence statistique | `R/04_inference.R` | Choix et exécution des tests, vérification des conditions, p-values, intervalles de confiance, décisions et interprétations. |
+| Membre 4 — Nom à compléter | Inférence statistique | `R/04_inference.R` | Corrélation de Spearman, ANOVA à un facteur avec contrôle des conditions (Shapiro-Wilk, Fligner-Killeen), régression linéaire multiple, p-values et décisions au seuil de 5 %. |
 | Membre 5 — Nom à compléter | Restitution et exports | `R/05_export_rapport.R`, `server.R`, `README.md`, `report_template/` | Orchestration Shiny, exports CSV et PNG, template R Markdown, génération du rapport HTML/PDF et documentation du projet. |

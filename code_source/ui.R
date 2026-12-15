@@ -228,65 +228,7 @@ ui <- bslib::page_navbar(
   bslib::nav_panel(
     title = "Inférence Statistique",
     icon = shiny::icon("flask"),
-    bslib::layout_sidebar(
-      fillable = FALSE,
-      sidebar = bslib::sidebar(
-        width = 340,
-        title = "Paramètres du test",
-        shiny::p(
-          class = "sidebar-lead",
-          "Choisissez l'analyse et le seuil de significativité."
-        ),
-        shiny::selectInput(
-          inputId = "choix_analyse_inf",
-          label = "Analyse statistique",
-          choices = c(
-            "1. Comparaison de moyennes (Admis vs Ajournés)",
-            "2. ANOVA (Note selon niveau d'étude)",
-            "3. Test du Khi-2 (Résultat vs Boursier / Filière)",
-            "4. Régression linéaire (Note ~ Heures d'étude + Présence)"
-          )
-        ),
-        shiny::conditionalPanel(
-          condition = "input.choix_analyse_inf.indexOf('Khi-2') !== -1",
-          shiny::selectInput(
-            inputId = "var_khi2",
-            label = "Variable qualitative à croiser",
-            choices = c("boursier", "filiere", "genre")
-          )
-        ),
-        shiny::sliderInput(
-          inputId = "seuil_alpha",
-          label = "Seuil de significativité (α)",
-          min = 0.01,
-          max = 0.10,
-          value = 0.05,
-          step = 0.01
-        ),
-        shiny::actionButton(
-          inputId = "btn_lancer_inference",
-          label = "Lancer l'analyse",
-          class = "btn-success w-100",
-          icon = shiny::icon("play")
-        )
-      ),
-      shiny::div(
-        class = "inference-flow",
-        shiny::uiOutput("carte_protocole_test"),
-        shiny::uiOutput("carte_conditions_test"),
-        bslib::card(
-          class = "inference-graph-card",
-          bslib::card_header(shiny::icon("chart-line"), "3. Graphique"),
-          bslib::card_body(
-            plotly::plotlyOutput(
-              "plot_diagnostic_inference",
-              height = "420px"
-            )
-          )
-        ),
-        shiny::uiOutput("carte_decision_test")
-      )
-    )
+    mod_inference_ui("inference")
   ),
 
   # ===========================================================================
